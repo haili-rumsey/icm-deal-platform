@@ -13,7 +13,7 @@ import {
   SaveCommand,
   Tabs,
 } from "@/components/record-page";
-import { partyLabel, type DealType } from "@/domain/options";
+import { PRIVATE_INVESTORS_NAME, partyLabel, type DealType } from "@/domain/options";
 import { dealValue, formatMoney, furthestStageLocked, OFF_PIPELINE, pricePerSf } from "@/domain/stages";
 import { searchParam } from "@/lib/params";
 import { companyOptions } from "@/server/companies";
@@ -73,8 +73,15 @@ export default async function DealPage({ params, searchParams }: PageProps<"/dea
   ].filter((m): m is string => !!m);
 
   const totalSf = data.properties.reduce((s, p) => s + (p.buildingSf ?? 0), 0);
+  // A Private Investors party shows its contact's name instead (Haili, 2026-11-30).
   const names = (side: "A" | "B") =>
-    [...new Set(data.parties.filter((p) => p.side === side).map((p) => p.companyName))].join(" / ");
+    [
+      ...new Set(
+        data.parties
+          .filter((p) => p.side === side)
+          .map((p) => (p.companyName === PRIVATE_INVESTORS_NAME && p.contactName ? p.contactName : p.companyName)),
+      ),
+    ].join(" / ");
   const addProperty = searchParam(sp.addProperty);
   // Set when a new property's address was already in the system and that building was attached instead.
   const attached = searchParam(sp.attached);
