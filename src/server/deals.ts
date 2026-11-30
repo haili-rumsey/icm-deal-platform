@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { companies, contacts, dealParties, dealProperties, deals, dealTeam, properties, submarkets, users } from "@/db/schema";
 import type { Side } from "@/domain/options";
-import { SUBTYPES_BY_TYPE, type Stage } from "@/domain/options";
+import { PRIVATE_INVESTORS_NAME, SUBTYPES_BY_TYPE, type Stage } from "@/domain/options";
 import { closeBlockers, type CloseCheckInput } from "@/domain/close-check";
 import { ACTIVE_STAGES, furthestOf, furthestStageLocked, STAGE_DATE } from "@/domain/stages";
 
@@ -114,8 +114,10 @@ export async function listDeals(opts: { q?: string; archived?: boolean; view?: D
       dealSubtype: deals.dealSubtype,
       opportunityType: deals.opportunityType,
       inHouseGross: deals.inHouseGross,
-      sideA: sql<string | null>`(select string_agg(distinct co.name, ', ') from deal_parties dp join companies co on co.id = dp.company_id where dp.deal_id = "deals"."id" and dp.side = 'A')`,
-      sideB: sql<string | null>`(select string_agg(distinct co.name, ', ') from deal_parties dp join companies co on co.id = dp.company_id where dp.deal_id = "deals"."id" and dp.side = 'B')`,
+      // A Private Investors party shows its contact's name instead (Haili, 2026-11-30); no contact → "Private Investors".
+      sideA: sql<string | null>`(select string_agg(distinct case when co.name = ${PRIVATE_INVESTORS_NAME} and c.id is not null then c.first_name || ' ' || c.last_name else co.name end, ', ') from deal_parties dp join companies co on co.id = dp.company_id left join contacts c on c.id = dp.contact_id where dp.deal_id = "deals"."id" and dp.side = 'A')`,
+      // A Private Investors party shows its contact's name instead (Haili, 2026-11-30); no contact → "Private Investors".
+      sideB: sql<string | null>`(select string_agg(distinct case when co.name = ${PRIVATE_INVESTORS_NAME} and c.id is not null then c.first_name || ' ' || c.last_name else co.name end, ', ') from deal_parties dp join companies co on co.id = dp.company_id left join contacts c on c.id = dp.contact_id where dp.deal_id = "deals"."id" and dp.side = 'B')`,
       cities: sql<string | null>`(select string_agg(distinct p.city, ', ') from deal_properties dp join properties p on p.id = dp.property_id where dp.deal_id = "deals"."id")`,
       states: sql<string | null>`(select string_agg(distinct p.state, ', ') from deal_properties dp join properties p on p.id = dp.property_id where dp.deal_id = "deals"."id")`,
       submarkets: sql<string | null>`(select string_agg(distinct s.name, ', ') from deal_properties dp join properties p on p.id = dp.property_id join submarkets s on s.id = p.submarket_id where dp.deal_id = "deals"."id")`,
