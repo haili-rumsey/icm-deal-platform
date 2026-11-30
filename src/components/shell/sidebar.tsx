@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, Building2, CircleCheck, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, ChartPie, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, type LucideIcon } from "lucide-react";
+import { Archive, Building2, CircleCheck, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, ChartPie, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, TrendingUp, type LucideIcon } from "lucide-react";
 
 type Item = { href: string; label: string; icon: LucideIcon; match?: (path: string) => boolean };
 
@@ -24,6 +24,7 @@ const GROUPS: Group[] = [
     items: [
       { href: "/reports/pipeline", label: "Pipeline", icon: Presentation },
       { href: "/reports/opportunity", label: "Opportunity", icon: ChartPie },
+      { href: "/reports/revenue", label: "Revenue", icon: TrendingUp },
       { href: "/reports/cleanup", label: "Needs cleanup", icon: ListChecks },
     ],
   },
