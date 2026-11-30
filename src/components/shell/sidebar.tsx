@@ -26,6 +26,7 @@ const GROUPS: Group[] = [
       { href: "/reports/opportunity", label: "Opportunity", icon: ChartPie },
       { href: "/reports/revenue", label: "Revenue", icon: TrendingUp },
       { href: "/reports/fees", label: "Fee summary", icon: Receipt },
+      { href: "/reports/submarket", label: "Submarket", icon: MapIcon },
       { href: "/reports/cleanup", label: "Needs cleanup", icon: ListChecks },
     ],
   },
