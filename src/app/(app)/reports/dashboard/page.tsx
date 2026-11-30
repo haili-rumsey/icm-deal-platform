@@ -5,7 +5,7 @@ import { byMetro, byQuarter, inYear, metrosIn, multiMetroDeals, pctChange, total
 import { formatMoney } from "@/domain/stages";
 import { searchParam } from "@/lib/params";
 import { closedRevenueDeals } from "@/server/revenue";
-import { compactMoney, HBars, IOS, Legend, NOW, Panel, PRIOR, ShareBars, Tile, VBars } from "./charts";
+import { compactMoney, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, Tile, VBars } from "./charts";
 import { YearPicker } from "./year-picker";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -39,6 +39,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
     .map((m, i) => ({ m, i }))
     .sort((a, b) => mNow[b.i].totals.fee + mBefore[b.i].totals.fee - (mNow[a.i].totals.fee + mBefore[a.i].totals.fee))
     .map((x) => x.i);
+  const pieData = (a: (i: number) => number, b: (i: number) => number) =>
+    [[String(year), a], [String(prior), b]].map(([y, f]) => ({
+      year: y as string,
+      items: order.map((i, rank) => ({ name: metros[i], value: (f as (i: number) => number)(i), color: metroColor(rank) })),
+    }));
   const multi = multiMetroDeals(deals, [year, prior]);
 
   const avg = (t: { fee: number; count: number }) => (t.count ? t.fee / t.count : 0);
@@ -92,9 +97,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
           <Legend items={[seriesNow, seriesPrior]} />
           <VBars money={false} label={`Deals closed by quarter, ${year} against ${prior}`} cats={QUARTERS} series={[{ ...seriesNow, values: qNow.map((t) => t.count) }, { ...seriesPrior, values: qBefore.map((t) => t.count) }]} />
         </Panel>
-        <Panel title="ICM vs IOS Deals" note="Share of each year's fees. IOS desk sales and leases together.">
+        <Panel title="ICM vs IOS Deals" note="Each year's fees split between ICM and the IOS desk (sales and leases together).">
           <Legend items={[{ name: "ICM", color: NOW }, { name: "IOS Deals", color: IOS }]} />
-          <ShareBars
+          <SharePies
             label="Fees split between ICM and IOS Deals"
             rows={[
               { year: String(year), icm: now.fee - nowIos.fee, ios: nowIos.fee },
@@ -102,16 +107,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
             ]}
           />
         </Panel>
-        <Panel title={`Deals closed by metro${multi.length ? " †" : ""}`} note={`${year} against ${prior}.`}>
-          <Legend items={[seriesNow, seriesPrior]} />
-          <HBars money={false} label="Deals closed by metro" cats={order.map((i) => metros[i])} series={[{ ...seriesNow, values: order.map((i) => mNow[i].totals.count) }, { ...seriesPrior, values: order.map((i) => mBefore[i].totals.count) }]} />
+        <Panel title={`Deals closed by metro${multi.length ? " †" : ""}`} note="Share of each year's deals by metro.">
+          <MetroPies money={false} label="Deals closed by metro" pies={pieData((i) => mNow[i].totals.count, (i) => mBefore[i].totals.count)} />
         </Panel>
-        <div className="xl:col-span-2">
-          <Panel title={`Fees by metro${multi.length ? " †" : ""}`} note={`${year} against ${prior}.`}>
-            <Legend items={[seriesNow, seriesPrior]} />
-            <HBars money label="Fees by metro" cats={order.map((i) => metros[i])} series={[{ ...seriesNow, values: order.map((i) => mNow[i].totals.fee) }, { ...seriesPrior, values: order.map((i) => mBefore[i].totals.fee) }]} />
-          </Panel>
-        </div>
+        <Panel title={`Fees by metro${multi.length ? " †" : ""}`} note="Share of each year's fees by metro.">
+          <MetroPies money label="Fees by metro" pies={pieData((i) => mNow[i].totals.fee, (i) => mBefore[i].totals.fee)} />
+        </Panel>
       </div>
 
       <div className="mx-5 mb-6 space-y-1 text-xs text-muted">

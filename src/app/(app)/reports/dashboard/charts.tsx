@@ -146,44 +146,141 @@ export function HBars({ cats, series, money, label }: { cats: string[]; series: 
   );
 }
 
-/** Two 100% bars (this year, last year): each year's fees split ICM vs IOS Deals. */
-export function ShareBars({ rows, label }: { rows: { year: string; icm: number; ios: number }[]; label: string }) {
-  const W = 640, L = 56, R = 12, bar = 34, gap = 22;
-  const H = rows.length * (bar + gap) + 6;
-  const plotW = W - L - R;
+/** One pie per year: that year's fees split ICM vs IOS Deals, % and $ shown under each. */
+export function SharePies({ rows, label }: { rows: { year: string; icm: number; ios: number }[]; label: string }) {
+  const R = 84;
+  const W = 300 * rows.length, H = 250;
+  const polar = (a: number) => [Math.sin(a) * R, -Math.cos(a) * R];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
       {rows.map((r, i) => {
         const total = r.icm + r.ios;
-        const y = i * (bar + gap) + 4;
-        const icmW = total ? (r.icm / total) * plotW : 0;
-        const iosW = plotW - icmW;
+        const cx = 150 + i * 300, cy = 100;
+        const icmPct = total ? r.icm / total : 0;
+        const a = icmPct * Math.PI * 2;
+        const [x, y] = polar(a);
+        const slices =
+          total === 0
+            ? null
+            : r.ios === 0 || r.icm === 0 ? (
+                <circle cx={cx} cy={cy} r={R} fill={r.ios === 0 ? NOW : IOS} stroke="#fff" strokeWidth={2} />
+              ) : (
+                <>
+                  <path d={`M${cx},${cy} L${cx},${cy - R} A${R},${R} 0 ${a > Math.PI ? 1 : 0} 1 ${cx + x},${cy + y} Z`} fill={NOW} stroke="#fff" strokeWidth={2} />
+                  <path d={`M${cx},${cy} L${cx + x},${cy + y} A${R},${R} 0 ${a > Math.PI ? 0 : 1} 1 ${cx},${cy - R} Z`} fill={IOS} stroke="#fff" strokeWidth={2} />
+                </>
+              );
+        const mid = (from: number, to: number) => {
+          const m = (from + to) / 2;
+          return [cx + Math.sin(m) * R * 0.6, cy - Math.cos(m) * R * 0.6];
+        };
+        const [lx1, ly1] = mid(0, a);
+        const [lx2, ly2] = mid(a, Math.PI * 2);
         return (
           <g key={r.year}>
-            <text x={L - 10} y={y + bar / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
-              {r.year}
-            </text>
-            {total === 0 ? (
-              <text x={L} y={y + bar / 2 + 4} fontSize={12} fill={MUTED}>
+            <title>{`${r.year} · ICM ${full(r.icm)} · IOS Deals ${full(r.ios)}`}</title>
+            {slices ?? (
+              <text x={cx} y={cy + 4} textAnchor="middle" fontSize={12} fill={MUTED}>
                 No fees
               </text>
-            ) : (
-              <>
-                <title>{`${r.year} · ICM ${full(r.icm)} · IOS Deals ${full(r.ios)}`}</title>
-                <rect x={L} y={y} width={Math.max(icmW - 1, 0)} height={bar} rx={4} fill={NOW} />
-                <rect x={L + icmW + 1} y={y} width={Math.max(iosW - 1, 0)} height={bar} rx={4} fill={IOS} />
-                {icmW > 90 && (
-                  <text x={L + 10} y={y + bar / 2 + 4} fontSize={12} fill="#fff">
-                    ICM {Math.round((r.icm / total) * 100)}% · {compactMoney(r.icm)}
-                  </text>
-                )}
-                {iosW > 110 && (
-                  <text x={L + icmW + 11} y={y + bar / 2 + 4} fontSize={12} fill={INK}>
-                    IOS Deals {Math.round((r.ios / total) * 100)}% · {compactMoney(r.ios)}
-                  </text>
-                )}
-              </>
             )}
+            {total > 0 && icmPct >= 0.06 && (
+              <text x={r.ios === 0 ? cx : lx1} y={(r.ios === 0 ? cy : ly1) + 4} textAnchor="middle" fontSize={13} fontWeight={700} fill="#fff">
+                {Math.round(icmPct * 100)}%
+              </text>
+            )}
+            {total > 0 && 1 - icmPct >= 0.06 && (
+              <text x={r.icm === 0 ? cx : lx2} y={(r.icm === 0 ? cy : ly2) + 4} textAnchor="middle" fontSize={13} fontWeight={700} fill={INK}>
+                {Math.round((1 - icmPct) * 100)}%
+              </text>
+            )}
+            <text x={cx} y={cy + R + 22} textAnchor="middle" fontSize={13} fontWeight={700} fill={INK}>
+              {r.year}
+            </text>
+            <text x={cx} y={cy + R + 40} textAnchor="middle" fontSize={11.5} fill={INK}>
+              ICM {compactMoney(r.icm)}{total ? ` · ${Math.round(icmPct * 100)}%` : ""}
+            </text>
+            <text x={cx} y={cy + R + 56} textAnchor="middle" fontSize={11.5} fill={INK}>
+              IOS Deals {compactMoney(r.ios)}{total ? ` · ${Math.round((1 - icmPct) * 100)}%` : ""}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+const METRO_COLORS = [NOW, IOS, "#E87722", PRIOR, "#2E8B7A", "#B5517A", "#C9A227"];
+export const metroColor = (i: number) => METRO_COLORS[Math.min(i, METRO_COLORS.length - 1)];
+
+/**
+ * One pie per year, slices = metros (same color for the same metro in every pie).
+ * Slices share the metros' own total, so a deal counted in two metros adds to both.
+ */
+export function MetroPies({
+  pies,
+  money,
+  label,
+}: {
+  pies: { year: string; items: { name: string; value: number; color: string }[] }[];
+  money: boolean;
+  label: string;
+}) {
+  const R = 84, rows = Math.max(...pies.map((p) => p.items.filter((i) => i.value > 0).length), 1);
+  const W = 300 * pies.length, H = 230 + rows * 16;
+  const fmt = (v: number) => (money ? compactMoney(v) : `${v} deal${v === 1 ? "" : "s"}`);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
+      {pies.map((pie, pi) => {
+        const items = pie.items.filter((i) => i.value > 0);
+        const total = items.reduce((t, i) => t + i.value, 0);
+        const cx = 150 + pi * 300, cy = 100;
+        let angle = 0;
+        const slices = items.map((it) => {
+          const a0 = angle, a1 = angle + (it.value / total) * Math.PI * 2;
+          angle = a1;
+          const pt = (a: number, r = R) => [cx + Math.sin(a) * r, cy - Math.cos(a) * r];
+          const [x0, y0] = pt(a0), [x1, y1] = pt(a1 - 1e-6), [lx, ly] = pt((a0 + a1) / 2, R * 0.62);
+          return { it, d: `M${cx},${cy} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1} Z`, lx, ly, share: it.value / total };
+        });
+        return (
+          <g key={pie.year}>
+            {total === 0 ? (
+              <text x={cx} y={cy + 4} textAnchor="middle" fontSize={12} fill={MUTED}>
+                None closed
+              </text>
+            ) : items.length === 1 ? (
+              <g>
+                <title>{`${pie.year} · ${items[0].name}: ${money ? full(items[0].value) : fmt(items[0].value)}`}</title>
+                <circle cx={cx} cy={cy} r={R} fill={items[0].color} stroke="#fff" strokeWidth={2} />
+                <text x={cx} y={cy + 4} textAnchor="middle" fontSize={13} fontWeight={700} fill="#fff">
+                  100%
+                </text>
+              </g>
+            ) : (
+              slices.map((sl) => (
+                <g key={sl.it.name}>
+                  <title>{`${pie.year} · ${sl.it.name}: ${money ? full(sl.it.value) : fmt(sl.it.value)} (${Math.round(sl.share * 100)}%)`}</title>
+                  <path d={sl.d} fill={sl.it.color} stroke="#fff" strokeWidth={2} />
+                  {sl.share >= 0.07 && (
+                    <text x={sl.lx} y={sl.ly + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill={sl.it.color === NOW || sl.it.color === "#2E8B7A" || sl.it.color === "#B5517A" || sl.it.color === "#E87722" ? "#fff" : INK}>
+                      {Math.round(sl.share * 100)}%
+                    </text>
+                  )}
+                </g>
+              ))
+            )}
+            <text x={cx} y={cy + R + 22} textAnchor="middle" fontSize={13} fontWeight={700} fill={INK}>
+              {pie.year}
+            </text>
+            {items.map((it, i) => (
+              <g key={it.name}>
+                <rect x={cx - 120} y={cy + R + 33 + i * 16} width={9} height={9} rx={2} fill={it.color} />
+                <text x={cx - 106} y={cy + R + 42 + i * 16} fontSize={11.5} fill={INK}>
+                  {it.name.length > 18 ? `${it.name.slice(0, 17)}…` : it.name} · {fmt(it.value)} · {Math.round((it.value / total) * 100)}%
+                </text>
+              </g>
+            ))}
           </g>
         );
       })}
