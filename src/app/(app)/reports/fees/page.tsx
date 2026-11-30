@@ -45,6 +45,7 @@ export default async function FeeReportPage({ searchParams }: PageProps<"/report
         feeLabel: formatMoney(x.fee),
         outside: x.outside,
         outsideLabel: formatMoney(x.outside ?? 0),
+        outsideNote: x.outsideNote,
         inHouse: x.inHouse,
         inHouseLabel: formatMoney(x.inHouse),
         leadBrokers: x.deal.leadBrokers,

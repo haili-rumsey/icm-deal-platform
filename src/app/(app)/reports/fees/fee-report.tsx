@@ -19,6 +19,7 @@ const DEAL_COLUMNS: Column[] = [
   { key: "ios", label: "IOS Deal" },
   { key: "feeLabel", label: "Total commission", sortKey: "fee", type: "money" },
   { key: "outsideLabel", label: "Outside commission", sortKey: "outside", type: "money" },
+  { key: "outsideNote", label: "Outside commission paid to" },
   { key: "inHouseLabel", label: "In-house gross", sortKey: "inHouse", type: "money" },
   { key: "leadBrokers", label: "Lead broker", multi: true, defaultHidden: true },
   { key: "cities", label: "City", multi: true, defaultHidden: true },
