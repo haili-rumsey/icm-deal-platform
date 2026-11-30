@@ -10,6 +10,8 @@ type Item = { href: string; label: string; icon: LucideIcon; match?: (path: stri
 const isActiveDeals = (p: string) => p.startsWith("/deals") && !p.startsWith("/deals/closed") && !p.startsWith("/deals/archive");
 /** Revenue owns its three reports, switched from a dropdown on the page. */
 const isRevenueReports = (p: string) => ["/reports/revenue", "/reports/opportunity", "/reports/fees"].some((r) => p.startsWith(r));
+/** Property owns its two reports (All properties, Sold by submarket), switched from the list title. */
+const isPropertyReports = (p: string) => p.startsWith("/reports/properties") || p.startsWith("/reports/submarket");
 type Group = { heading: string; items: Item[] };
 
 const GROUPS: Group[] = [
@@ -27,7 +29,7 @@ const GROUPS: Group[] = [
       { href: "/reports/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/reports/pipeline", label: "Pipeline", icon: Presentation },
       { href: "/reports/revenue", label: "Revenue", icon: TrendingUp, match: isRevenueReports },
-      { href: "/reports/submarket", label: "Submarket", icon: MapIcon },
+      { href: "/reports/properties", label: "Property", icon: MapIcon, match: isPropertyReports },
       { href: "/reports/cleanup", label: "Needs cleanup", icon: ListChecks },
     ],
   },

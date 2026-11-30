@@ -85,6 +85,7 @@ export function DataGrid({
   onRowClick,
   selectedId,
   rowClass,
+  filterBar,
 }: {
   views: View[];
   columns: Column[];
@@ -111,6 +112,8 @@ export function DataGrid({
   selectedId?: string | null;
   /** Background for a row that isn't selected (e.g. the bid matrix's verbal and awarded bids); explain it in a key. */
   rowClass?: (row: Row) => string | undefined;
+  /** Extra controls shown just under the command bar (the Property reports' submarket / SF search). */
+  filterBar?: React.ReactNode;
 }) {
   const [showAlt, setShowAlt] = useState(false);
   const [order, setOrder] = useState(() => visibleOrder(allColumns, savedColumns?.columns));
@@ -331,6 +334,7 @@ export function DataGrid({
           </CommandButton>
         </CommandBar>
       )}
+      {filterBar}
       <div className="m-3 rounded-md border border-border bg-card shadow-sm sm:m-5">
         <div ref={toolbar} className="flex flex-col gap-3 px-4 pt-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <details className="group relative">

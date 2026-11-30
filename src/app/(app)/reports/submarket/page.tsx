@@ -1,7 +1,8 @@
-import { DataGrid } from "@/components/data-grid";
+import { PropertyReportGrid } from "../property-report-grid";
 import { RefreshCommand } from "@/components/command-bar";
 import { formatMoney, formatPsf, pricePerSf } from "@/domain/stages";
 import { myListLayout } from "@/server/list-layouts";
+import { PROPERTY_REPORT_VIEWS } from "../property-views";
 import { listSoldProperties } from "@/server/sold-properties";
 
 const day = (iso: string | null) => {
@@ -19,9 +20,9 @@ export default async function SubmarketReportPage() {
   const [rows, saved] = await Promise.all([listSoldProperties(), myListLayout("report-submarket")]);
 
   return (
-    <DataGrid
+    <PropertyReportGrid
       commands={<RefreshCommand />}
-      views={[{ label: "Sold by submarket", href: "/reports/submarket", active: true }]}
+      views={PROPERTY_REPORT_VIEWS("/reports/submarket")}
       listKey="report-submarket"
       savedColumns={saved}
       defaultSort={{ key: "soldDate", dir: "desc" }}
