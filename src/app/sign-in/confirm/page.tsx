@@ -1,7 +1,7 @@
 /**
- * Landing page for the emailed link. Email scanners (Microsoft Safe Links) open
- * links automatically; they reach this page but don't press the button, so the
- * single-use token survives until the person clicks.
+ * Landing page for the emailed link. Email scanners open links automatically; they reach
+ * this page but don't post the form, so the single-use token survives until the person
+ * clicks "Sign in" (which posts to /sign-in/continue — see that route).
  */
 export default async function ConfirmPage({ searchParams }: PageProps<"/sign-in/confirm">) {
   const params = await searchParams;
@@ -15,7 +15,8 @@ export default async function ConfirmPage({ searchParams }: PageProps<"/sign-in/
   }
 
   return (
-    <form method="get" action="/api/auth/callback/resend" className="flex flex-col gap-3">
+    <form method="post" action="/sign-in/continue" className="flex flex-col gap-3">
+      {/* A plain form *post* to /sign-in/continue (no token in any URL on this page) — scanners don't post. */}
       <input type="hidden" name="token" value={token} />
       <input type="hidden" name="email" value={email} />
       {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
