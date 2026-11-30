@@ -8,6 +8,7 @@ import { CommandBar, CommandButton, CommandDivider, RefreshCommand } from "@/com
 import { DataGrid, type Column, type Row } from "@/components/data-grid";
 import { addListSheet, downloadWorkbook, newWorkbook } from "@/components/data-grid-export";
 import { BackCommand } from "@/components/record-page";
+import { ReportSwitcher } from "@/components/report-switcher";
 import type { GroupBy, Period, SummaryRow } from "@/domain/opportunity-report";
 import { formatMoney } from "@/domain/stages";
 
@@ -195,6 +196,7 @@ export function OpportunityReport({
             <p className="text-sm text-muted">Closed deals in {period.label}, by {groupWord.toLowerCase()}. Click a row, or Show deals, to see the deals behind it.</p>
           </div>
           <div className="flex flex-wrap items-end gap-3 text-sm">
+            <ReportSwitcher />
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">Period</span>
               <select

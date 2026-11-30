@@ -6,6 +6,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { CommandBar, CommandButton, CommandDivider, RefreshCommand } from "@/components/command-bar";
 import { downloadWorkbook, newWorkbook } from "@/components/data-grid-export";
 import { BackCommand } from "@/components/record-page";
+import { ReportSwitcher } from "@/components/report-switcher";
 import { pctChange, type Totals } from "@/domain/revenue-report";
 import { formatMoney } from "@/domain/stages";
 
@@ -169,6 +170,8 @@ export function RevenueReport({
             Closed deals and fees by calendar quarter (close date), {year} against {prior}.
           </p>
         </div>
+        <div className="flex flex-wrap items-end gap-3">
+        <ReportSwitcher />
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-muted">Year</span>
           <select value={year} onChange={(e) => router.push(`${pathname}?year=${e.target.value}`)} className="rounded border border-border bg-card px-2 py-1.5">
@@ -179,6 +182,7 @@ export function RevenueReport({
             ))}
           </select>
         </label>
+        </div>
       </div>
 
       {[

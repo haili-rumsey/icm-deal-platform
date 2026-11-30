@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, Building2, CircleCheck, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, ChartPie, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, TrendingUp, Receipt, type LucideIcon } from "lucide-react";
+import { Archive, Building2, CircleCheck, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, TrendingUp, LayoutDashboard, type LucideIcon } from "lucide-react";
 
 type Item = { href: string; label: string; icon: LucideIcon; match?: (path: string) => boolean };
 
 /** Active owns the deal pages themselves (/deals, /deals/new, /deals/<id>). */
 const isActiveDeals = (p: string) => p.startsWith("/deals") && !p.startsWith("/deals/closed") && !p.startsWith("/deals/archive");
+/** Revenue owns its three reports, switched from a dropdown on the page. */
+const isRevenueReports = (p: string) => ["/reports/revenue", "/reports/opportunity", "/reports/fees"].some((r) => p.startsWith(r));
 type Group = { heading: string; items: Item[] };
 
 const GROUPS: Group[] = [
@@ -22,10 +24,9 @@ const GROUPS: Group[] = [
   {
     heading: "Reports",
     items: [
+      { href: "/reports/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/reports/pipeline", label: "Pipeline", icon: Presentation },
-      { href: "/reports/opportunity", label: "Opportunity", icon: ChartPie },
-      { href: "/reports/revenue", label: "Revenue", icon: TrendingUp },
-      { href: "/reports/fees", label: "Fee summary", icon: Receipt },
+      { href: "/reports/revenue", label: "Revenue", icon: TrendingUp, match: isRevenueReports },
       { href: "/reports/submarket", label: "Submarket", icon: MapIcon },
       { href: "/reports/cleanup", label: "Needs cleanup", icon: ListChecks },
     ],
