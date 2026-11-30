@@ -4,7 +4,7 @@ import { db } from "@/db";
 
 export type CleanupRow = {
   id: string;
-  kind: "Deal" | "Property" | "Company" | "Contact";
+  kind: "Deal" | "Fee" | "Property" | "Company" | "Contact";
   name: string;
   href: string;
   issue: string;
@@ -19,12 +19,12 @@ const WHY_NO_ADDRESS = /map link|back-filled|left blank|building numbers/i;
 
 /**
  * The "Needs cleanup" report (Haili, 1.6): everything waiting to be filled in, in one
- * place — deals with no property, properties with neither a Google match nor a pin placed
+ * place — deals with no property, deals with an outside commission but no one named, properties with neither a Google match nor a pin placed
  * by hand, companies marked "no website", contacts marked "no email". Archived records are left out. A row drops
  * off as soon as the record is fixed.
  */
 export async function listCleanup(): Promise<CleanupRow[]> {
-  const [deals, props, companies, contacts] = await Promise.all([
+  const [deals, outside, props, companies, contacts] = await Promise.all([
     db.execute<{ id: string; name: string; stage: string; notes: string | null; modified_at: Date }>(sql`
       select d.id, d.deal_name as name, d.stage, d.closing_notes as notes, d.last_modified_at as modified_at
       from deals d
@@ -33,6 +33,13 @@ export async function listCleanup(): Promise<CleanupRow[]> {
         and not exists (select 1 from deal_properties dp where dp.deal_id = d.id)
         -- A deal combined into another gave its properties away on purpose.
         and not exists (select 1 from deal_links dl where dl.kind = 'Combined' and dl.from_deal_id = d.id)`),
+    // Outside commission entered but nobody named as the recipient (Haili, 2026-11-30).
+    db.execute<{ id: string; name: string; stage: string; amount: string; modified_at: Date }>(sql`
+      select d.id, d.deal_name as name, d.stage, d.outside_commission as amount, d.last_modified_at as modified_at
+      from deals d
+      where d.archived_at is null
+        and d.outside_commission > 0
+        and coalesce(trim(d.outside_commission_note), '') = ''`),
     db.execute<{ id: string; name: string | null; address: string | null; city: string | null; state: string | null; deals: string | null; modified_at: Date }>(sql`
       select p.id, p.name, p.address, p.city, p.state, p.last_modified_at as modified_at,
         (select string_agg(d.deal_name, ', ' order by d.deal_name) from deal_properties dp join deals d on d.id = dp.deal_id where dp.property_id = p.id) as deals
@@ -57,6 +64,16 @@ export async function listCleanup(): Promise<CleanupRow[]> {
       href: `/deals/${d.id}`,
       issue: "No property (address)",
       details: (d.notes ?? "").split("\n").filter((l) => WHY_NO_ADDRESS.test(l)).join(" ") || null,
+      context: d.stage,
+      modifiedAt: new Date(d.modified_at),
+    })),
+    ...outside.rows.map((d) => ({
+      id: d.id,
+      kind: "Fee" as const,
+      name: d.name,
+      href: `/deals/${d.id}`,
+      issue: "Outside commission, no one named",
+      details: `$${Number(d.amount).toLocaleString("en-US", { maximumFractionDigits: 0 })} outside commission`,
       context: d.stage,
       modifiedAt: new Date(d.modified_at),
     })),

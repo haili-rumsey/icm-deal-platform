@@ -25,6 +25,7 @@ export default async function CleanupReportPage() {
         totalLabel: "Needs cleanup",
         sections: [
           { id: "Deal", title: "Deals with no property" },
+          { id: "Fee", title: "Deals with an outside commission but no one named" },
           { id: "Property", title: "Properties with no Google match" },
           { id: "Company", title: "Companies marked no website" },
           { id: "Contact", title: "Contacts marked no email" },
