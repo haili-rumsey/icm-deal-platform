@@ -108,36 +108,26 @@ export function VBars({ cats, series, money, label }: { cats: string[]; series: 
 
 /** One bar per stage, each bar its own color (grouped: active / closed / parked). */
 export function StageBars({ bars, label }: { bars: { name: string; value: number; color: string }[]; label: string }) {
-  const W = 900, H = 270, L = 40, R = 12, T = 22, B = 34;
+  const W = 900, L = 120, R = 48, rowH = 26, barH = 16;
+  const H = bars.length * rowH + 8;
   const max = niceMax(Math.max(...bars.map((b) => b.value), 0));
-  const plotW = W - L - R, plotH = H - T - B;
-  const groupW = plotW / bars.length;
-  const barW = Math.min(46, groupW - 14);
-  const ticks = [0, 1, 2, 3, 4].map((i) => (max / 4) * i);
+  const plotW = W - L - R;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
-      {ticks.map((t) => {
-        const y = T + plotH - (t / max) * plotH;
-        return (
-          <g key={t}>
-            <line x1={L} x2={W - R} y1={y} y2={y} stroke={GRID} strokeWidth={1} />
-            <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill={MUTED}>
-              {Math.round(t * 10) / 10}
-            </text>
-          </g>
-        );
-      })}
+      <line x1={L} x2={L} y1={0} y2={H - 4} stroke={GRID} />
       {bars.map((b, i) => {
-        const h = (b.value / max) * plotH;
-        const x = L + i * groupW + (groupW - barW) / 2;
+        const w = (b.value / max) * plotW;
+        const y = i * rowH + 6;
+        const r = Math.min(4, w);
         return (
           <g key={b.name}>
-            <Bar x={x} y={T + plotH - h} w={barW} h={h} color={b.color} tip={`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"}`} />
-            <text x={x + barW / 2} y={T + plotH - h - 5} textAnchor="middle" fontSize={11.5} fontWeight={700} fill={INK}>
-              {b.value}
-            </text>
-            <text x={L + i * groupW + groupW / 2} y={H - 12} textAnchor="middle" fontSize={11.5} fill={INK}>
+            <title>{`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"}`}</title>
+            <text x={L - 10} y={y + barH / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
               {b.name}
+            </text>
+            {w > 0 && <path d={`M${L},${y} H${L + w - r} Q${L + w},${y} ${L + w},${y + r} V${y + barH - r} Q${L + w},${y + barH} ${L + w - r},${y + barH} H${L} Z`} fill={b.color} />}
+            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fontWeight={700} fill={INK}>
+              {b.value}
             </text>
           </g>
         );

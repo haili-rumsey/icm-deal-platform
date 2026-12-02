@@ -93,16 +93,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
         <YearPicker year={year} years={years} compare={cmp} />
       </div>
 
-      <div className="m-3 sm:m-5">
-        <Panel
-          title={`Deals by stage, ${thisYear}`}
-          note={`Active deals by current stage, deals closed in ${thisYear}, and deals moved to Track, Dead or Lost in ${thisYear} (still there today). Always the current year.`}
-        >
-          <Legend items={[{ name: "Active now", color: NOW }, { name: `Closed ${thisYear}`, color: CLOSED_COLOR }, { name: `Moved this year`, color: PRIOR }]} />
-          <StageBars label={`Deals by stage, ${thisYear}`} bars={stageBars} />
-        </Panel>
-      </div>
-
       <div className="mx-3 grid grid-cols-2 gap-3 sm:mx-5 lg:grid-cols-3 xl:grid-cols-6">
         <Tile label="Total fees" value={compactMoney(now.fee)} sub={`${prior}: ${compactMoney(before.fee)}`} change={delta(now.fee, before.fee)} />
         <Tile label="Deals closed" value={String(now.count)} sub={`${now.icm} ICM · ${now.ios} IOS`} change={delta(now.count, before.count)} />
@@ -115,6 +105,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
           sub={`${prior}: ${pts(iosShare(before, beforeIos))}`}
           change={before.fee ? `${iosShare(now, nowIos) >= iosShare(before, beforeIos) ? "▲ +" : "▼ "}${Math.round((iosShare(now, nowIos) - iosShare(before, beforeIos)) * 100)} pts vs ${prior}` : null}
         />
+      </div>
+
+      <div className="mx-3 mt-3 sm:mx-5 sm:mt-5">
+        <Panel
+          title={`Deals by stage, ${thisYear}`}
+          note={`Active deals by current stage, deals closed in ${thisYear}, and deals moved to Track, Dead or Lost in ${thisYear} (still there today). Always the current year.`}
+        >
+          <Legend items={[{ name: "Active now", color: NOW }, { name: `Closed ${thisYear}`, color: CLOSED_COLOR }, { name: `Moved this year`, color: PRIOR }]} />
+          <StageBars label={`Deals by stage, ${thisYear}`} bars={stageBars} />
+        </Panel>
       </div>
 
       <div className="m-3 grid gap-3 sm:m-5 sm:gap-5 xl:grid-cols-2">
