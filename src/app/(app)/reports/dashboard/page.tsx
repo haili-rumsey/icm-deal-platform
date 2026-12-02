@@ -7,7 +7,8 @@ import { searchParam } from "@/lib/params";
 import { closedRevenueDeals } from "@/server/revenue";
 import { ACTIVE_STAGES, FEE_STAGES } from "@/domain/stages";
 import { PARKED_STAGES, stageSnapshot } from "@/server/stage-snapshot";
-import { compactMoney, FeeDonut, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile, VBars } from "./charts";
+import { compactMoney, FeeDonut, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile } from "./charts";
+import { QuarterTabs } from "./quarter-tabs";
 import { YearPicker } from "./year-picker";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -123,13 +124,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
         >
           <FeeDonut label="Expected fees by stage" bars={feeBars} />
         </Panel>
-        <Panel title="Fees by quarter" note={cmp === null ? `${year} only.` : `${year} against ${cmp}.`}>
-          <Legend items={withCmp(seriesNow, cmp === null ? null : seriesCmp)} />
-          <VBars money label="Fees by quarter" cats={QUARTERS} series={withCmp({ ...seriesNow, values: qNow.map((t) => t.fee) }, qCmp && { ...seriesCmp, values: qCmp.map((t) => t.fee) })} />
-        </Panel>
-        <Panel title="Deals closed by quarter" note={cmp === null ? `${year} only.` : `${year} against ${cmp}.`}>
-          <Legend items={withCmp(seriesNow, cmp === null ? null : seriesCmp)} />
-          <VBars money={false} label="Deals closed by quarter" cats={QUARTERS} series={withCmp({ ...seriesNow, values: qNow.map((t) => t.count) }, qCmp && { ...seriesCmp, values: qCmp.map((t) => t.count) })} />
+        <Panel title="Closed business by quarter" note={`${cmp === null ? `${year} only.` : `${year} against ${cmp}.`} Volume is total deal value.`}>
+          <QuarterTabs
+            cats={QUARTERS}
+            legend={withCmp(seriesNow, cmp === null ? null : seriesCmp)}
+            series={{
+              fees: withCmp({ ...seriesNow, values: qNow.map((t) => t.fee) }, qCmp && { ...seriesCmp, values: qCmp.map((t) => t.fee) }),
+              deals: withCmp({ ...seriesNow, values: qNow.map((t) => t.count) }, qCmp && { ...seriesCmp, values: qCmp.map((t) => t.count) }),
+              volume: withCmp({ ...seriesNow, values: qNow.map((t) => t.value) }, qCmp && { ...seriesCmp, values: qCmp.map((t) => t.value) }),
+            }}
+          />
         </Panel>
         <Panel title="ICM vs IOS Deals" note="Each year's fees split between ICM and the IOS desk (sales and leases together).">
           <Legend items={[{ name: "ICM", color: NOW }, { name: "IOS Deals", color: IOS }]} />
