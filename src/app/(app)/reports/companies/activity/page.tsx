@@ -70,8 +70,9 @@ export default async function CompanyActivityPage({ searchParams }: PageProps<"/
         stage: r.stage,
         date: r.date,
         dateLabel: shortDate(r.date),
-        amount: r.amount,
-        amountLabel: formatMoney(r.amount, true),
+        // A $0 amount shows as blank (Haili, 2026-12-02).
+        amount: r.amount || null,
+        amountLabel: r.amount ? formatMoney(r.amount, true) : null,
         cities: r.cities,
         submarkets: r.submarkets,
         strategies: r.strategies.join(", ") || null,
