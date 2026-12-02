@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { FieldRow, inputCls, MoneyInput, TextArea } from "@/components/fields";
-import { MainForm, RecordFormProvider, SaveCommand, useUnsavedChanges } from "@/components/record-page";
+import { MainForm, RecordFormProvider, SaveCommand, useUnsavedChanges, type SaveState } from "@/components/record-page";
 import type { Option } from "@/components/search-select";
 import { closeDealAction, moveStageAction, quickDealAction, quickSaveDealAction, type QuickDeal } from "@/app/(app)/deals/actions";
 import { StageBar } from "@/app/(app)/deals/[id]/stage-bar";
@@ -31,6 +31,54 @@ export function QuickEditPanel({
   const [deal, setDeal] = useState<QuickDeal | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // Haili 2026-12-02: the panel closes after a successful Save, and when you click anywhere
+  // outside it. Clicking outside with unsaved changes asks first (and that click does nothing
+  // else); with no changes it closes and the click still goes through — so clicking another
+  // row in the report opens that deal straight away.
+  const asideRef = useRef<HTMLElement | null>(null);
+  const dirtyRef = useRef(false);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  const [confirmOutside, outsideDialog] = useConfirm();
+  const confirmRef = useRef(confirmOutside);
+  useEffect(() => {
+    confirmRef.current = confirmOutside;
+  }, [confirmOutside]);
+  useEffect(() => {
+    async function onClickCapture(e: MouseEvent) {
+      const t = e.target as Node | null;
+      if (!t || !asideRef.current || asideRef.current.contains(t) || !document.contains(t)) return;
+      if (!dirtyRef.current) {
+        closeRef.current();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const discard = await confirmRef.current({
+        title: "Unsaved changes",
+        message: "You've changed this deal without saving. Closing the panel will discard those changes. To keep them, cancel and click Save first.",
+        confirmLabel: "Close without saving",
+        cancelLabel: "Cancel",
+      });
+      if (discard) closeRef.current();
+    }
+    document.addEventListener("click", onClickCapture, true);
+    return () => document.removeEventListener("click", onClickCapture, true);
+  }, []);
+
+  // Only the panel's own Save button closes it. The stage bar's "Save and continue" also
+  // saves this form, but the panel must stay open for the stage move that follows.
+  const saveClicked = useRef(false);
+  const save = async (prev: SaveState, fd: FormData) => {
+    const closeAfter = saveClicked.current;
+    saveClicked.current = false;
+    const result = await quickSaveDealAction(id, prev, fd);
+    if (result?.ok && closeAfter) closeRef.current();
+    return result;
+  };
+
   useEffect(() => {
     let cancelled = false;
     quickDealAction(id)
@@ -47,12 +95,20 @@ export function QuickEditPanel({
 
   return (
     <aside
+      ref={asideRef}
       aria-label="Quick edit"
       className="fixed inset-y-0 right-0 z-40 flex w-[min(40rem,100vw)] flex-col border-l border-border bg-card shadow-2xl"
     >
+      {outsideDialog}
       {deal && deal.id === id ? (
-        <RecordFormProvider key={deal.version} action={quickSaveDealAction.bind(null, id)}>
-          <PanelBody deal={deal} companies={companies} onClose={onClose} />
+        <RecordFormProvider key={deal.version} action={save}>
+          <PanelBody
+            deal={deal}
+            companies={companies}
+            onClose={onClose}
+            onDirty={(d) => (dirtyRef.current = d)}
+            onSaveClick={() => (saveClicked.current = true)}
+          />
         </RecordFormProvider>
       ) : (
         <>
@@ -99,8 +155,24 @@ function PanelHeader({ title, id, onClose, dirty = false }: { title: string; id:
   );
 }
 
-function PanelBody({ deal, companies, onClose }: { deal: QuickDeal; companies: Option[]; onClose: () => void }) {
+function PanelBody({
+  deal,
+  companies,
+  onClose,
+  onDirty,
+  onSaveClick,
+}: {
+  deal: QuickDeal;
+  companies: Option[];
+  onClose: () => void;
+  onDirty: (dirty: boolean) => void;
+  onSaveClick: () => void;
+}) {
   const dirty = useUnsavedChanges();
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
   return (
     <>
       <PanelHeader title={deal.dealName} id={deal.id} onClose={onClose} dirty={dirty} />
@@ -147,7 +219,7 @@ function PanelBody({ deal, companies, onClose }: { deal: QuickDeal; companies: O
             <TextArea label="Deal notes" name="closingNotes" defaultValue={deal.notes} />
           </MainForm>
           {!deal.locked && (
-            <div className="mt-4 flex items-center gap-2 border-t border-border pt-3">
+            <div className="mt-4 flex items-center gap-2 border-t border-border pt-3" onClickCapture={onSaveClick}>
               <SaveCommand />
             </div>
           )}
