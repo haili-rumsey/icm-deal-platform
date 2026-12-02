@@ -106,6 +106,46 @@ export function VBars({ cats, series, money, label }: { cats: string[]; series: 
   );
 }
 
+/** One bar per stage, each bar its own color (grouped: active / closed / parked). */
+export function StageBars({ bars, label }: { bars: { name: string; value: number; color: string }[]; label: string }) {
+  const W = 900, H = 270, L = 40, R = 12, T = 22, B = 34;
+  const max = niceMax(Math.max(...bars.map((b) => b.value), 0));
+  const plotW = W - L - R, plotH = H - T - B;
+  const groupW = plotW / bars.length;
+  const barW = Math.min(46, groupW - 14);
+  const ticks = [0, 1, 2, 3, 4].map((i) => (max / 4) * i);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
+      {ticks.map((t) => {
+        const y = T + plotH - (t / max) * plotH;
+        return (
+          <g key={t}>
+            <line x1={L} x2={W - R} y1={y} y2={y} stroke={GRID} strokeWidth={1} />
+            <text x={L - 8} y={y + 4} textAnchor="end" fontSize={11} fill={MUTED}>
+              {Math.round(t * 10) / 10}
+            </text>
+          </g>
+        );
+      })}
+      {bars.map((b, i) => {
+        const h = (b.value / max) * plotH;
+        const x = L + i * groupW + (groupW - barW) / 2;
+        return (
+          <g key={b.name}>
+            <Bar x={x} y={T + plotH - h} w={barW} h={h} color={b.color} tip={`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"}`} />
+            <text x={x + barW / 2} y={T + plotH - h - 5} textAnchor="middle" fontSize={11.5} fontWeight={700} fill={INK}>
+              {b.value}
+            </text>
+            <text x={L + i * groupW + groupW / 2} y={H - 12} textAnchor="middle" fontSize={11.5} fill={INK}>
+              {b.name}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 /** Horizontal grouped bars: one row per category (metros). */
 export function HBars({ cats, series, money, label }: { cats: string[]; series: Series[]; money: boolean; label: string }) {
   const W = 640, L = 150, R = 64, rowH = 20 * series.length + 18;

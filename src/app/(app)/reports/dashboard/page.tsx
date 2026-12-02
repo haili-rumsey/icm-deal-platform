@@ -5,7 +5,9 @@ import { byMetro, byQuarter, inYear, metrosIn, multiMetroDeals, pctChange, total
 import { formatMoney } from "@/domain/stages";
 import { searchParam } from "@/lib/params";
 import { closedRevenueDeals } from "@/server/revenue";
-import { compactMoney, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, Tile, VBars } from "./charts";
+import { ACTIVE_STAGES } from "@/domain/stages";
+import { PARKED_STAGES, stageSnapshot } from "@/server/stage-snapshot";
+import { compactMoney, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile, VBars } from "./charts";
 import { YearPicker } from "./year-picker";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -24,6 +26,15 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
   const asked = Number(searchParam(sp.year));
   const year = years.includes(asked) ? asked : thisYear;
   const prior = year - 1;
+
+  // Stage chart: always the current year, whatever the picker says (Haili 2026-12-02).
+  const snap = await stageSnapshot(thisYear);
+  const CLOSED_COLOR = "#2E8B7A";
+  const stageBars = [
+    ...ACTIVE_STAGES.map((s) => ({ name: s, value: snap[s], color: NOW })),
+    { name: "Closed", value: snap.Closed, color: CLOSED_COLOR },
+    ...PARKED_STAGES.map((s) => ({ name: s, value: snap[s], color: PRIOR })),
+  ];
 
   // Tiles always compare with the previous year; the charts below compare with `cmp`
   // (any other year) or show the year alone when it's null (Haili, 2026-11-30).
@@ -80,6 +91,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
           </p>
         </div>
         <YearPicker year={year} years={years} compare={cmp} />
+      </div>
+
+      <div className="m-3 sm:m-5">
+        <Panel
+          title={`Deals by stage, ${thisYear}`}
+          note={`Active deals by current stage, deals closed in ${thisYear}, and deals moved to Track, Dead or Lost in ${thisYear} (still there today). Always the current year.`}
+        >
+          <Legend items={[{ name: "Active now", color: NOW }, { name: `Closed ${thisYear}`, color: CLOSED_COLOR }, { name: `Moved this year`, color: PRIOR }]} />
+          <StageBars label={`Deals by stage, ${thisYear}`} bars={stageBars} />
+        </Panel>
       </div>
 
       <div className="mx-3 grid grid-cols-2 gap-3 sm:mx-5 lg:grid-cols-3 xl:grid-cols-6">
