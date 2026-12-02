@@ -7,7 +7,7 @@ import { searchParam } from "@/lib/params";
 import { closedRevenueDeals } from "@/server/revenue";
 import { ACTIVE_STAGES, FEE_STAGES } from "@/domain/stages";
 import { PARKED_STAGES, stageSnapshot } from "@/server/stage-snapshot";
-import { compactMoney, FeeBars, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile, VBars } from "./charts";
+import { compactMoney, FeeDonut, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile, VBars } from "./charts";
 import { YearPicker } from "./year-picker";
 
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -31,15 +31,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
   const snap = await stageSnapshot(thisYear);
   const CLOSED_COLOR = "#2E8B7A";
   const stageBars = [
-    ...ACTIVE_STAGES.map((s) => ({ name: s, value: snap[s].count, dollars: snap[s].value, color: NOW })),
-    { name: "Closed", value: snap.Closed.count, dollars: snap.Closed.value, color: CLOSED_COLOR },
-    ...PARKED_STAGES.map((s) => ({ name: s, value: snap[s].count, dollars: snap[s].value, color: PRIOR })),
+    ...ACTIVE_STAGES.map((s) => ({ name: s, value: snap[s].count, dollars: snap[s].value, color: NOW, group: "active" })),
+    { name: "Closed", value: snap.Closed.count, dollars: snap.Closed.value, color: CLOSED_COLOR, group: "outcome" },
+    ...PARKED_STAGES.map((s) => ({ name: s, value: snap[s].count, dollars: snap[s].value, color: PRIOR, group: "outcome" })),
   ];
   // Expected fees: active stages from Engaged on (where the Pipeline report shows fees), Haili 2026-12-02.
   const feeStages = FEE_STAGES.filter((s) => s !== "Closed");
   const feeBars = feeStages.map((s) => ({ name: s, fee: snap[s].fee, deals: snap[s].withFee, total: snap[s].count }));
-  const feeTotal = feeBars.reduce((t, b) => t + b.fee, 0);
-
   // Tiles always compare with the previous year; the charts below compare with `cmp`
   // (any other year) or show the year alone when it's null (Haili, 2026-11-30).
   const cRaw = searchParam(sp.compare);
@@ -120,10 +118,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
           <StageBars label={`Deals by stage, ${thisYear}`} bars={stageBars} />
         </Panel>
         <Panel
-          title={`Expected fees in the pipeline: ${compactMoney(feeTotal)}`}
-          note="Fees on active deals from Engaged on (where the Pipeline report shows fees). Each bar shows the fee total · how many of the stage's deals have a fee entered. Right now, not tied to a year."
+          title="Expected fees in the pipeline"
+          note="Fees on active deals from Engaged on (where the Pipeline report shows fees). Hover a slice to see how many of the stage's deals have a fee entered. Right now, not tied to a year."
         >
-          <FeeBars label="Expected fees by stage" bars={feeBars} />
+          <FeeDonut label="Expected fees by stage" bars={feeBars} />
         </Panel>
         <Panel title="Fees by quarter" note={cmp === null ? `${year} only.` : `${year} against ${cmp}.`}>
           <Legend items={withCmp(seriesNow, cmp === null ? null : seriesCmp)} />

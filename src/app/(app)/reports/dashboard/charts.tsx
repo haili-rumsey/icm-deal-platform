@@ -106,64 +106,111 @@ export function VBars({ cats, series, money, label }: { cats: string[]; series: 
   );
 }
 
-/** One bar per stage, each bar its own color (grouped: active / closed / parked). */
-export function StageBars({ bars, label }: { bars: { name: string; value: number; dollars: number; color: string }[]; label: string }) {
-  const W = 640, L = 110, R = 130, rowH = 24, barH = 15;
-  const H = bars.length * rowH + 8;
-  const max = niceMax(Math.max(...bars.map((b) => b.value), 0));
-  const plotW = W - L - R;
+/**
+ * Bar list (Haili 2026-12-02, option 1): stage name, a thick bar on a light track,
+ * then deal count and deal value in aligned columns. A divider separates groups
+ * (active deals above, the year's outcomes below).
+ */
+export function StageBars({ bars, label }: { bars: { name: string; value: number; dollars: number; color: string; group: string }[]; label: string }) {
+  const max = Math.max(...bars.map((b) => b.value), 1);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
-      <line x1={L} x2={L} y1={0} y2={H - 4} stroke={GRID} />
-      {bars.map((b, i) => {
-        const w = (b.value / max) * plotW;
-        const y = i * rowH + 6;
-        const r = Math.min(4, w);
-        return (
-          <g key={b.name}>
-            <title>{`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"} · ${full(b.dollars)} total deal value`}</title>
-            <text x={L - 10} y={y + barH / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
-              {b.name}
-            </text>
-            {w > 0 && <path d={`M${L},${y} H${L + w - r} Q${L + w},${y} ${L + w},${y + r} V${y + barH - r} Q${L + w},${y + barH} ${L + w - r},${y + barH} H${L} Z`} fill={b.color} />}
-            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fill={INK}>
-              <tspan fontWeight={700}>{b.value}</tspan>
-              <tspan fill={MUTED}>{`  ·  ${compactMoney(b.dollars)}`}</tspan>
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div role="img" aria-label={label} className="text-sm">
+      <div className="mb-1 grid grid-cols-[7rem_minmax(0,1fr)_2.5rem_4.5rem] gap-3 text-xs text-muted">
+        <span>Stage</span>
+        <span />
+        <span className="text-right">Deals</span>
+        <span className="text-right">Value</span>
+      </div>
+      {bars.map((b, i) => (
+        <div key={b.name}>
+          {i > 0 && bars[i - 1].group !== b.group && <div className="my-2 border-t border-border" />}
+          <div className="grid grid-cols-[7rem_minmax(0,1fr)_2.5rem_4.5rem] items-center gap-3 py-[3px]" title={`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"} · ${full(b.dollars)} total deal value`}>
+            <span className="truncate">{b.name}</span>
+            <div className="h-4 overflow-hidden rounded" style={{ background: "#EEEEEC" }}>
+              {b.value > 0 && <div className="h-4 rounded" style={{ width: `${(b.value / max) * 100}%`, background: b.color }} />}
+            </div>
+            <span className="text-right font-bold tabular-nums">{b.value}</span>
+            <span className="text-right tabular-nums text-muted">{compactMoney(b.dollars)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-/** Expected fees: one horizontal bar per stage, sized by fee, labelled "$fee · n deals". */
-export function FeeBars({ bars, label }: { bars: { name: string; fee: number; deals: number; total: number }[]; label: string }) {
-  const W = 640, L = 110, R = 130, rowH = 24, barH = 15;
-  const H = bars.length * rowH + 8;
-  const max = niceMax(Math.max(...bars.map((b) => b.fee), 0));
-  const plotW = W - L - R;
+/** Light → dark Stream blues, one per pipeline stage (earliest stage lightest). */
+const FEE_COLORS = ["#C9D7EA", "#8FAED3", "#4F7FBA", "#004EA8", "#002F6C"];
+
+/**
+ * Expected fees donut (Haili 2026-12-02): total in the middle; each slice has a leader
+ * line out to its stage name and $ (no legend). Stages with no fee are left off the ring.
+ * Hover a slice for the exact fee and how many of the stage's deals have a fee entered.
+ */
+export function FeeDonut({ bars, label }: { bars: { name: string; fee: number; deals: number; total: number }[]; label: string }) {
+  const W = 640, H = 300, cx = W / 2, cy = H / 2, R = 100, r = 62;
+  const colored = bars.map((b, i) => ({ ...b, color: FEE_COLORS[Math.min(i, FEE_COLORS.length - 1)] }));
+  const items = colored.filter((b) => b.fee > 0);
+  const total = items.reduce((t, b) => t + b.fee, 0);
+  const pt = (a: number, rad: number) => [cx + Math.sin(a) * rad, cy - Math.cos(a) * rad] as const;
+
+  const starts = items.map((_, i) => items.slice(0, i).reduce((t, x) => t + x.fee, 0));
+  const slices = items.map((b, i) => {
+    const a0 = (starts[i] / total) * Math.PI * 2, a1 = ((starts[i] + b.fee) / total) * Math.PI * 2;
+    const mid = (a0 + a1) / 2;
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1 - 1e-6, R), [x2, y2] = pt(a1 - 1e-6, r), [x3, y3] = pt(a0, r);
+    const d = `M${x0},${y0} A${R},${R} 0 ${big} 1 ${x1},${y1} L${x2},${y2} A${r},${r} 0 ${big} 0 ${x3},${y3} Z`;
+    const [ax, ay] = pt(mid, R + 4); // where the leader line starts
+    const [ex, ey] = pt(mid, R + 22); // elbow
+    return { b, d, mid, ax, ay, ex, ey, right: Math.sin(mid) >= 0, share: b.fee / total };
+  });
+
+  // Keep labels on each side at least 32px apart so they never overlap.
+  for (const side of [true, false]) {
+    const s = slices.filter((x) => x.right === side).sort((p, q) => p.ey - q.ey);
+    for (let i = 1; i < s.length; i++) if (s[i].ey - s[i - 1].ey < 32) s[i].ey = s[i - 1].ey + 32;
+    const overflow = s.length ? s[s.length - 1].ey - (H - 20) : 0;
+    if (overflow > 0) s.forEach((x) => (x.ey -= overflow));
+  }
+
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
-      <line x1={L} x2={L} y1={0} y2={H - 4} stroke={GRID} />
-      {bars.map((b, i) => {
-        const w = (b.fee / max) * plotW;
-        const y = i * rowH + 6;
-        const r = Math.min(4, w);
-        return (
-          <g key={b.name}>
-            <title>{`${b.name}: ${full(b.fee)} expected fee · ${b.deals} of ${b.total} deal${b.total === 1 ? "" : "s"} have a fee`}</title>
-            <text x={L - 10} y={y + barH / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
-              {b.name}
-            </text>
-            {w > 0 && <path d={`M${L},${y} H${L + w - r} Q${L + w},${y} ${L + w},${y + r} V${y + barH - r} Q${L + w},${y + barH} ${L + w - r},${y + barH} H${L} Z`} fill={NOW} />}
-            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fill={INK}>
-              <tspan fontWeight={700}>{compactMoney(b.fee)}</tspan>
-              <tspan fill={MUTED}>{`  ·  ${b.deals} of ${b.total}`}</tspan>
-            </text>
-          </g>
-        );
-      })}
+      {total === 0 ? (
+        <text x={cx} y={cy + 4} textAnchor="middle" fontSize={13} fill={MUTED}>
+          No fees entered on active deals yet
+        </text>
+      ) : (
+        <>
+          {slices.map((s) => {
+            const lx = s.right ? cx + R + 60 : cx - R - 60;
+            return (
+              <g key={s.b.name}>
+                <title>{`${s.b.name}: ${full(s.b.fee)} expected fee (${Math.round(s.share * 100)}%) · ${s.b.deals} of ${s.b.total} deal${s.b.total === 1 ? "" : "s"} have a fee`}</title>
+                {items.length === 1 ? (
+                  <path d={`M${cx},${cy - R} A${R},${R} 0 1 1 ${cx - 0.01},${cy - R} L${cx - 0.01},${cy - r} A${r},${r} 0 1 0 ${cx},${cy - r} Z`} fill={s.b.color} />
+                ) : (
+                  <path d={s.d} fill={s.b.color} stroke="#fff" strokeWidth={2} />
+                )}
+                <polyline points={`${s.ax},${s.ay} ${s.ex},${s.ey} ${lx},${s.ey}`} fill="none" stroke={MUTED} strokeWidth={1} />
+                <circle cx={s.ax} cy={s.ay} r={2} fill={MUTED} />
+                <text x={s.right ? lx + 6 : lx - 6} y={s.ey - 3} textAnchor={s.right ? "start" : "end"} fontSize={12.5} fill={INK}>
+                  {s.b.name}
+                </text>
+                <text x={s.right ? lx + 6 : lx - 6} y={s.ey + 13} textAnchor={s.right ? "start" : "end"} fontSize={12.5} fontWeight={700} fill={INK}>
+                  {compactMoney(s.b.fee)}
+                  <tspan fontWeight={400} fill={MUTED}>{`  ${Math.round(s.share * 100)}%`}</tspan>
+                </text>
+              </g>
+            );
+          })}
+          <text x={cx} y={cy + 2} textAnchor="middle" fontSize={22} fontWeight={700} fill={NOW}>
+            {compactMoney(total)}
+          </text>
+          <text x={cx} y={cy + 20} textAnchor="middle" fontSize={11.5} fill={MUTED}>
+            expected fees
+          </text>
+        </>
+      )}
     </svg>
   );
 }
