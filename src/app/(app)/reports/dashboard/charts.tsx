@@ -107,8 +107,8 @@ export function VBars({ cats, series, money, label }: { cats: string[]; series: 
 }
 
 /** One bar per stage, each bar its own color (grouped: active / closed / parked). */
-export function StageBars({ bars, label }: { bars: { name: string; value: number; color: string }[]; label: string }) {
-  const W = 900, L = 120, R = 48, rowH = 26, barH = 16;
+export function StageBars({ bars, label }: { bars: { name: string; value: number; dollars: number; color: string }[]; label: string }) {
+  const W = 640, L = 110, R = 130, rowH = 24, barH = 15;
   const H = bars.length * rowH + 8;
   const max = niceMax(Math.max(...bars.map((b) => b.value), 0));
   const plotW = W - L - R;
@@ -121,13 +121,45 @@ export function StageBars({ bars, label }: { bars: { name: string; value: number
         const r = Math.min(4, w);
         return (
           <g key={b.name}>
-            <title>{`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"}`}</title>
+            <title>{`${b.name}: ${b.value} deal${b.value === 1 ? "" : "s"} · ${full(b.dollars)} total deal value`}</title>
             <text x={L - 10} y={y + barH / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
               {b.name}
             </text>
             {w > 0 && <path d={`M${L},${y} H${L + w - r} Q${L + w},${y} ${L + w},${y + r} V${y + barH - r} Q${L + w},${y + barH} ${L + w - r},${y + barH} H${L} Z`} fill={b.color} />}
-            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fontWeight={700} fill={INK}>
-              {b.value}
+            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fill={INK}>
+              <tspan fontWeight={700}>{b.value}</tspan>
+              <tspan fill={MUTED}>{`  ·  ${compactMoney(b.dollars)}`}</tspan>
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Expected fees: one horizontal bar per stage, sized by fee, labelled "$fee · n deals". */
+export function FeeBars({ bars, label }: { bars: { name: string; fee: number; deals: number; total: number }[]; label: string }) {
+  const W = 640, L = 110, R = 130, rowH = 24, barH = 15;
+  const H = bars.length * rowH + 8;
+  const max = niceMax(Math.max(...bars.map((b) => b.fee), 0));
+  const plotW = W - L - R;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full">
+      <line x1={L} x2={L} y1={0} y2={H - 4} stroke={GRID} />
+      {bars.map((b, i) => {
+        const w = (b.fee / max) * plotW;
+        const y = i * rowH + 6;
+        const r = Math.min(4, w);
+        return (
+          <g key={b.name}>
+            <title>{`${b.name}: ${full(b.fee)} expected fee · ${b.deals} of ${b.total} deal${b.total === 1 ? "" : "s"} have a fee`}</title>
+            <text x={L - 10} y={y + barH / 2 + 4} textAnchor="end" fontSize={12} fill={INK}>
+              {b.name}
+            </text>
+            {w > 0 && <path d={`M${L},${y} H${L + w - r} Q${L + w},${y} ${L + w},${y + r} V${y + barH - r} Q${L + w},${y + barH} ${L + w - r},${y + barH} H${L} Z`} fill={NOW} />}
+            <text x={L + w + 6} y={y + barH / 2 + 4} fontSize={11.5} fill={INK}>
+              <tspan fontWeight={700}>{compactMoney(b.fee)}</tspan>
+              <tspan fill={MUTED}>{`  ·  ${b.deals} of ${b.total}`}</tspan>
             </text>
           </g>
         );
