@@ -30,6 +30,7 @@ const GROUPS: Group[] = [
       { href: "/reports/pipeline", label: "Pipeline", icon: Presentation },
       { href: "/reports/revenue", label: "Revenue", icon: TrendingUp, match: isRevenueReports },
       { href: "/reports/properties", label: "Property", icon: MapIcon, match: isPropertyReports },
+      { href: "/reports/companies", label: "Company", icon: Building2, match: (p) => p.startsWith("/reports/companies") },
       { href: "/reports/cleanup", label: "Needs cleanup", icon: ListChecks },
     ],
   },
