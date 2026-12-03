@@ -138,6 +138,41 @@ export function StageBars({ bars, label }: { bars: { name: string; value: number
   );
 }
 
+/**
+ * Top buyers / top sellers (Haili 2026-12-02): one row per company — name (links to its
+ * activity on the Company report), a bar sized by closed volume, the volume and deal count.
+ */
+export function TopList({ items, color, empty }: { items: { companyId: string; company: string; deals: number; volume: number }[]; color: string; empty: string }) {
+  if (items.length === 0) return <p className="py-6 text-center text-sm text-muted">{empty}</p>;
+  const max = Math.max(...items.map((i) => i.volume), 1);
+  return (
+    <div className="text-sm">
+      <div className="mb-1 grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.5rem_3rem] gap-3 text-xs text-muted">
+        <span>Company</span>
+        <span />
+        <span className="text-right">Volume</span>
+        <span className="text-right">Deals</span>
+      </div>
+      {items.map((i) => (
+        <div
+          key={i.companyId}
+          className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.5rem_3rem] items-center gap-3 py-[3px]"
+          title={`${i.company}: ${full(i.volume)} across ${i.deals} deal${i.deals === 1 ? "" : "s"}`}
+        >
+          <a href={`/reports/companies/activity?company=${i.companyId}`} className="truncate text-link hover:underline">
+            {i.company}
+          </a>
+          <div className="h-4 overflow-hidden rounded" style={{ background: "#EEEEEC" }}>
+            {i.volume > 0 && <div className="h-4 rounded" style={{ width: `${(i.volume / max) * 100}%`, background: color }} />}
+          </div>
+          <span className="text-right font-bold tabular-nums">{i.volume ? compactMoney(i.volume) : "—"}</span>
+          <span className="text-right tabular-nums text-muted">{i.deals}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Light → dark Stream blues, one per pipeline stage (earliest stage lightest). */
 const FEE_COLORS = ["#C9D7EA", "#8FAED3", "#4F7FBA", "#004EA8", "#002F6C"];
 

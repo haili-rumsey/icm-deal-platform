@@ -38,6 +38,13 @@ export type ActivityRow = {
   contact: string | null;
   cities: string | null;
   submarkets: string | null;
+  /** The deal's opportunity type ("deal profile"); null when not set. */
+  opportunityType: string | null;
+  /** The deal's own value (stage price, as on the Pipeline report), whatever the row's amount is. */
+  dealValue: number | null;
+  /** Bids only: counts toward the scorecard's awarded / win figures. */
+  awarded: boolean;
+  fellOut: boolean;
 };
 
 const num = (v: string | null) => (v === null || v === "" ? null : Number(v));
@@ -123,6 +130,10 @@ export async function listCompanyActivity(companyId?: string): Promise<ActivityR
       contact,
       cities: d.cities,
       submarkets: d.submarkets,
+      opportunityType: d.opportunityType,
+      dealValue: dealValue(d).value,
+      awarded: false,
+      fellOut: false,
     });
   }
   for (const b of bidRows) {
@@ -149,6 +160,10 @@ export async function listCompanyActivity(companyId?: string): Promise<ActivityR
       contact,
       cities: d.cities,
       submarkets: d.submarkets,
+      opportunityType: d.opportunityType,
+      dealValue: dealValue(d).value,
+      awarded: b.isAwarded && !b.fellOut,
+      fellOut: b.fellOut,
     });
   }
   return out;
@@ -162,6 +177,17 @@ export type CompanySummary = {
   /** Distinct deals the company bid on. */
   dealsBidOn: number;
   bids: number;
+  /** Distinct deals where the company holds the awarded bid (fell-outs don't count). */
+  awarded: number;
+  /** Awarded ÷ deals bid on that have been awarded to anyone (still-open deals left out). Null when none decided. */
+  winRate: number | null;
+  /**
+   * Average, over decided deals it bid on, of (its highest offer − the winning offer) ÷ the winning offer.
+   * 0 when it won; negative when it bid under the winner. Null when there's nothing to compare.
+   */
+  avgVsWinning: number | null;
+  /** Bidding by deal profile (opportunity type): distinct deals, total and average deal value. */
+  profiles: { profile: string; deals: number; total: number; average: number | null }[];
   /** Sale deals: side A, still active (BOV 1 → Under Contract, Off Market). */
   sellingNow: number;
   /** Closed sales on side A. */
@@ -175,9 +201,65 @@ export type CompanySummary = {
   lastActivity: string | null;
 };
 
-/** One row per company, rolled up from its activity. Private Investors is one row. */
+export type Counterparty = { companyId: string; company: string; deals: number; volume: number };
+
+/**
+ * Dashboard "Top buyers" / "Top sellers" (Haili 2026-12-02): closed SALE deals with a close date
+ * in the year; buyer = side B, seller = side A; volume = the deal's value, each JV partner credited
+ * in full. Largest volume first. Private Investors is one line.
+ */
+export async function topCounterparties(year: number, limit = 10) {
+  const rows = (await listCompanyActivity()).filter(
+    (r) => r.kind === "party" && r.dealType === "Sale" && r.stage === "Closed" && r.date && r.date.startsWith(`${year}-`),
+  );
+  const tally = (side: "A" | "B") => {
+    const m = new Map<string, Counterparty & { seen: Set<string> }>();
+    for (const r of rows.filter((x) => x.side === side)) {
+      const c = m.get(r.companyId) ?? {
+        companyId: r.companyId,
+        company: r.company.startsWith(`${PRIVATE_INVESTORS_NAME} (`) ? PRIVATE_INVESTORS_NAME : r.company,
+        deals: 0,
+        volume: 0,
+        seen: new Set<string>(),
+      };
+      if (!c.seen.has(r.dealId)) {
+        c.seen.add(r.dealId);
+        c.deals += 1;
+        c.volume += r.amount ?? 0;
+      }
+      m.set(r.companyId, c);
+    }
+    return [...m.values()]
+      .map((c) => ({ companyId: c.companyId, company: c.company, deals: c.deals, volume: c.volume }))
+      .sort((a, b) => b.volume - a.volume || b.deals - a.deals)
+      .slice(0, limit);
+  };
+  return { buyers: tally("B"), sellers: tally("A") };
+}
+
+const PROFILE_ORDER =["Core", "Core Plus", "Value Add", "Opportunistic", "Development", "Not set"];
+
+/**
+ * One row per company, rolled up from its activity. Private Investors is one row.
+ * Pass ALL activity (not one company's) so winning offers on every deal are known.
+ */
 export function summarize(rows: ActivityRow[]): CompanySummary[] {
-  const by = new Map<string, CompanySummary & { bidDeals: Set<string>; closedDeals: Set<string> }>();
+  // The winning (awarded, not fallen-out) offer on each deal.
+  const winning = new Map<string, number | null>();
+  for (const r of rows) if (r.kind === "bid" && r.awarded) winning.set(r.dealId, r.amount);
+
+  // Per company: its highest offer on each deal it bid on, plus that deal's profile and value.
+  const bidDeals = new Map<string, Map<string, { best: number | null; profile: string; value: number | null; won: boolean }>>();
+  for (const r of rows) {
+    if (r.kind !== "bid") continue;
+    const m = bidDeals.get(r.companyId) ?? new Map();
+    const cur = m.get(r.dealId);
+    const best = r.amount !== null && (cur?.best == null || r.amount > cur.best) ? r.amount : (cur?.best ?? null);
+    m.set(r.dealId, { best, profile: r.opportunityType ?? "Not set", value: r.dealValue, won: (cur?.won ?? false) || r.awarded });
+    bidDeals.set(r.companyId, m);
+  }
+
+  const by = new Map<string, Omit<CompanySummary, "awarded" | "winRate" | "avgVsWinning" | "profiles"> & { bidDeals: Set<string>; closedDeals: Set<string> }>();
   for (const r of rows) {
     let s = by.get(r.companyId);
     if (!s) {
@@ -218,8 +300,40 @@ export function summarize(rows: ActivityRow[]): CompanySummary[] {
     if (r.date && (!s.lastActivity || r.date > s.lastActivity)) s.lastActivity = r.date;
   }
   return [...by.values()].map((s) => {
-    const { bidDeals, ...rest } = s;
+    const { bidDeals: dealSet, ...rest } = s;
     delete (rest as Partial<typeof s>).closedDeals;
-    return { ...rest, dealsBidOn: bidDeals.size };
+    const deals = [...(bidDeals.get(s.companyId)?.entries() ?? [])];
+
+    const awarded = deals.filter(([, d]) => d.won).length;
+    const decided = deals.filter(([id]) => winning.has(id));
+    const gaps = decided
+      .map(([id, d]) => {
+        const win = winning.get(id);
+        return win && d.best !== null ? (d.best - win) / win : null;
+      })
+      .filter((g): g is number => g !== null);
+
+    const byProfile = new Map<string, { deals: number; total: number; valued: number }>();
+    for (const [, d] of deals) {
+      const p = byProfile.get(d.profile) ?? { deals: 0, total: 0, valued: 0 };
+      p.deals += 1;
+      if (d.value) {
+        p.total += d.value;
+        p.valued += 1;
+      }
+      byProfile.set(d.profile, p);
+    }
+    const profiles = [...byProfile.entries()]
+      .map(([profile, p]) => ({ profile, deals: p.deals, total: p.total, average: p.valued ? p.total / p.valued : null }))
+      .sort((a, b) => PROFILE_ORDER.indexOf(a.profile) - PROFILE_ORDER.indexOf(b.profile));
+
+    return {
+      ...rest,
+      dealsBidOn: dealSet.size,
+      awarded,
+      winRate: decided.length ? awarded / decided.length : null,
+      avgVsWinning: gaps.length ? gaps.reduce((t, g) => t + g, 0) / gaps.length : null,
+      profiles,
+    };
   });
 }

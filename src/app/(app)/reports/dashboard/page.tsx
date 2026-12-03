@@ -7,7 +7,8 @@ import { searchParam } from "@/lib/params";
 import { closedRevenueDeals } from "@/server/revenue";
 import { ACTIVE_STAGES, FEE_STAGES } from "@/domain/stages";
 import { PARKED_STAGES, stageSnapshot } from "@/server/stage-snapshot";
-import { compactMoney, FeeDonut, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile } from "./charts";
+import { topCounterparties } from "@/server/company-report";
+import { compactMoney, FeeDonut, IOS, Legend, MetroPies, metroColor, NOW, Panel, PRIOR, SharePies, StageBars, Tile, TopList } from "./charts";
 import { QuarterTabs } from "./quarter-tabs";
 import { YearPicker } from "./year-picker";
 
@@ -29,7 +30,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
   const prior = year - 1;
 
   // Stage chart: always the current year, whatever the picker says (Haili 2026-12-02).
-  const snap = await stageSnapshot(thisYear);
+  // Top buyers / sellers follow the picked year.
+  const [snap, top] = await Promise.all([stageSnapshot(thisYear), topCounterparties(year)]);
   const CLOSED_COLOR = "#2E8B7A";
   const stageBars = [
     ...ACTIVE_STAGES.map((s) => ({ name: s, value: snap[s].count, dollars: snap[s].value, color: NOW, group: "active" })),
@@ -150,6 +152,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
         </Panel>
         <Panel title={`Fees by metro${multi.length ? " †" : ""}`} note="Share of each year's fees by metro.">
           <MetroPies money label="Fees by metro" pies={pieData((i) => mNow[i].totals.fee, mCmp && ((i) => mCmp[i].totals.fee))} />
+        </Panel>
+        <Panel title={`Top buyers, ${year}`} note={`Closed sales in ${year}, by volume bought. JV partners each get full credit. Click a company for its activity.`}>
+          <TopList items={top.buyers} color={NOW} empty={`No closed sales with a buyer in ${year}.`} />
+        </Panel>
+        <Panel title={`Top sellers, ${year}`} note={`Closed sales in ${year}, by volume sold. JV partners each get full credit. Click a company for its activity.`}>
+          <TopList items={top.sellers} color="#4F7FBA" empty={`No closed sales with a seller in ${year}.`} />
         </Panel>
       </div>
 

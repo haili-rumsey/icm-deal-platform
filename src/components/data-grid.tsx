@@ -86,6 +86,7 @@ export function DataGrid({
   selectedId,
   rowClass,
   filterBar,
+  expandedRow,
 }: {
   views: View[];
   columns: Column[];
@@ -114,6 +115,8 @@ export function DataGrid({
   rowClass?: (row: Row) => string | undefined;
   /** Extra controls shown just under the command bar (the Property reports' submarket / SF search). */
   filterBar?: React.ReactNode;
+  /** Detail shown in a full-width row under a row (the Company report's deal-profile dropdown); null = none. */
+  expandedRow?: (row: Row) => React.ReactNode | null;
 }) {
   const [showAlt, setShowAlt] = useState(false);
   const [order, setOrder] = useState(() => visibleOrder(allColumns, savedColumns?.columns));
@@ -254,9 +257,10 @@ export function DataGrid({
   const blocks = grouping ? buildBlocks(shown, allColumns, grouping, !narrowed) : null;
 
   function renderRow(r: Row, i: number) {
+    const detail = expandedRow?.(r) ?? null;
     return (
+      <Fragment key={String(r.id ?? i)}>
       <tr
-        key={String(r.id ?? i)}
         onClick={
           onRowClick
             ? (e) => {
@@ -295,6 +299,14 @@ export function DataGrid({
           );
         })}
       </tr>
+      {detail && (
+        <tr className="border-b border-border bg-[#f5f8fc]">
+          <td colSpan={columns.length} className="px-5 py-3">
+            {detail}
+          </td>
+        </tr>
+      )}
+      </Fragment>
     );
   }
 
