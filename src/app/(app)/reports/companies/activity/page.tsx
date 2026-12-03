@@ -16,8 +16,13 @@ export default async function CompanyActivityPage({ searchParams }: PageProps<"/
   const sp = await searchParams;
   const companyId = searchParam(sp.company);
   const uuid = companyId && /^[0-9a-f-]{36}$/i.test(companyId) ? companyId : undefined;
-  const [rows, saved] = await Promise.all([listCompanyActivity(uuid), myListLayout("report-company-activity")]);
-  const name = uuid ? (rows[0]?.company.replace(/ \(.*\)$/, "") ?? "this company") : null;
+  // ?year= (from the Dashboard's Top buyers / sellers): only activity dated that year — deals
+  // closed in it and bids made in it. Active deals (no close date) are left out while it's on.
+  const yearRaw = Number(searchParam(sp.year));
+  const year = Number.isInteger(yearRaw) && yearRaw > 1900 ? yearRaw : null;
+  const [all, saved] = await Promise.all([listCompanyActivity(uuid), myListLayout("report-company-activity")]);
+  const rows = year ? all.filter((r) => r.date?.startsWith(`${year}-`)) : all;
+  const name = uuid ? (all[0]?.company.replace(/ \(.*\)$/, "") ?? "this company") : null;
 
   return (
     <DataGrid
@@ -28,17 +33,34 @@ export default async function CompanyActivityPage({ searchParams }: PageProps<"/
       defaultSort={{ key: "date", dir: "desc" }}
       emptyText={uuid ? "This company has no deals or bids yet." : "No company activity yet."}
       filterBar={
-        uuid ? (
+        uuid || year ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>
-              Showing <strong>{name}</strong> only.
+              Showing {uuid ? <strong>{name}</strong> : "all companies"}
+              {year ? (
+                <>
+                  {" "}— activity dated <strong>{year}</strong> only
+                </>
+              ) : (
+                " only"
+              )}
+              .
             </span>
-            <Link href={`/companies/${uuid}`} className="text-blue underline">
-              Open the company
-            </Link>
-            <Link href="/reports/companies/activity" className="text-blue underline">
-              Show all companies
-            </Link>
+            {year && (
+              <Link href={uuid ? `/reports/companies/activity?company=${uuid}` : "/reports/companies/activity"} className="text-blue underline">
+                Show all years
+              </Link>
+            )}
+            {uuid && (
+              <Link href={`/companies/${uuid}`} className="text-blue underline">
+                Open the company
+              </Link>
+            )}
+            {uuid && (
+              <Link href={year ? `/reports/companies/activity?year=${year}` : "/reports/companies/activity"} className="text-blue underline">
+                Show all companies
+              </Link>
+            )}
           </div>
         ) : undefined
       }

@@ -142,7 +142,18 @@ export function StageBars({ bars, label }: { bars: { name: string; value: number
  * Top buyers / top sellers (Haili 2026-12-02): one row per company — name (links to its
  * activity on the Company report), a bar sized by closed volume, the volume and deal count.
  */
-export function TopList({ items, color, empty }: { items: { companyId: string; company: string; deals: number; volume: number }[]; color: string; empty: string }) {
+export function TopList({
+  items,
+  color,
+  empty,
+  year,
+}: {
+  items: { companyId: string; company: string; deals: number; volume: number }[];
+  color: string;
+  empty: string;
+  /** The Dashboard's year — the company link opens its activity for that year only. */
+  year: number;
+}) {
   if (items.length === 0) return <p className="py-6 text-center text-sm text-muted">{empty}</p>;
   const max = Math.max(...items.map((i) => i.volume), 1);
   return (
@@ -159,7 +170,7 @@ export function TopList({ items, color, empty }: { items: { companyId: string; c
           className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.5rem_3rem] items-center gap-3 py-[3px]"
           title={`${i.company}: ${full(i.volume)} across ${i.deals} deal${i.deals === 1 ? "" : "s"}`}
         >
-          <a href={`/reports/companies/activity?company=${i.companyId}`} className="truncate text-link hover:underline">
+          <a href={`/reports/companies/activity?company=${i.companyId}&year=${year}`} className="truncate text-link hover:underline">
             {i.company}
           </a>
           <div className="h-4 overflow-hidden rounded" style={{ background: "#EEEEEC" }}>

@@ -154,10 +154,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/report
           <MetroPies money label="Fees by metro" pies={pieData((i) => mNow[i].totals.fee, mCmp && ((i) => mCmp[i].totals.fee))} />
         </Panel>
         <Panel title={`Top buyers, ${year}`} note={`Closed sales in ${year}, by volume bought. JV partners each get full credit. Click a company for its activity.`}>
-          <TopList items={top.buyers} color={NOW} empty={`No closed sales with a buyer in ${year}.`} />
+          <TopList year={year} items={top.buyers} color={NOW} empty={`No closed sales with a buyer in ${year}.`} />
         </Panel>
         <Panel title={`Top sellers, ${year}`} note={`Closed sales in ${year}, by volume sold. JV partners each get full credit. Click a company for its activity.`}>
-          <TopList items={top.sellers} color="#4F7FBA" empty={`No closed sales with a seller in ${year}.`} />
+          <TopList year={year} items={top.sellers} color="#4F7FBA" empty={`No closed sales with a seller in ${year}.`} />
         </Panel>
       </div>
 
