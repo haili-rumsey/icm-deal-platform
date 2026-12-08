@@ -39,9 +39,13 @@ export async function requireAdmin(): Promise<CurrentUser> {
   return user;
 }
 
-/** Sends a sign-in link if the address is allowed; otherwise sends nothing. Same page either way. */
-export async function signIn(email: string) {
-  await authSignIn("resend", { email: normalizeEmail(email), redirectTo: "/" });
+/**
+ * Sends a sign-in code if the address is allowed; otherwise sends nothing. The caller shows
+ * the same "enter your code" page either way. Returns an error-page URL if sending failed.
+ */
+export async function signIn(email: string): Promise<string | null> {
+  const to = await authSignIn("resend", { email: normalizeEmail(email), redirectTo: "/", redirect: false });
+  return typeof to === "string" && to.includes("/sign-in/error") ? to : null;
 }
 
 export async function signOut() {

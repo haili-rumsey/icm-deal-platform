@@ -68,6 +68,8 @@ export const verificationTokens = pgTable(
     identifier: text("identifier").notNull(),
     token: text("token").notNull(),
     expires: timestamp("expires", { mode: "date" }).notNull(),
+    // Wrong-code tries against this person's codes; see src/auth/config.ts.
+    attempts: integer("attempts").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.identifier, t.token] })],
 );
