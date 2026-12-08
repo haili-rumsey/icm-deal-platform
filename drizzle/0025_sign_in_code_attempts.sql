@@ -1,1 +1,1 @@
-ALTER TABLE "verification_tokens" ADD COLUMN "attempts" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "verification_tokens" ADD COLUMN IF NOT EXISTS "attempts" integer DEFAULT 0 NOT NULL;
