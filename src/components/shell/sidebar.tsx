@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, Building2, CircleCheck, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, TrendingUp, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { Building2, ListChecks, Contact, Handshake, Map as MapIcon, MapPin, NotebookPen, Pin, PinOff, Presentation, UserCog, UsersRound, TrendingUp, LayoutDashboard, type LucideIcon } from "lucide-react";
 
 type Item = { href: string; label: string; icon: LucideIcon; match?: (path: string) => boolean };
 
-/** Active owns the deal pages themselves (/deals, /deals/new, /deals/<id>). */
-const isActiveDeals = (p: string) => p.startsWith("/deals") && !p.startsWith("/deals/closed") && !p.startsWith("/deals/archive");
+/** Deals owns every deal page: the three lists (switched from the list title), new deal and each deal. */
+const isDeals = (p: string) => p.startsWith("/deals");
 /** Revenue owns its three reports, switched from a dropdown on the page. */
 const isRevenueReports = (p: string) => ["/reports/revenue", "/reports/opportunity", "/reports/fees"].some((r) => p.startsWith(r));
 /** Property owns its two reports (All properties, Sold by submarket), switched from the list title. */
@@ -15,14 +15,6 @@ const isPropertyReports = (p: string) => p.startsWith("/reports/properties") || 
 type Group = { heading: string; items: Item[] };
 
 const GROUPS: Group[] = [
-  {
-    heading: "Pipeline",
-    items: [
-      { href: "/deals", label: "Active", icon: Handshake, match: isActiveDeals },
-      { href: "/deals/closed", label: "Closed", icon: CircleCheck },
-      { href: "/deals/archive", label: "Archive", icon: Archive },
-    ],
-  },
   {
     heading: "Reports",
     items: [
@@ -37,6 +29,7 @@ const GROUPS: Group[] = [
   {
     heading: "Records",
     items: [
+      { href: "/deals", label: "Deals", icon: Handshake, match: isDeals },
       { href: "/properties", label: "Properties", icon: MapPin },
       { href: "/companies", label: "Companies", icon: Building2 },
       { href: "/contacts", label: "Contacts", icon: Contact },

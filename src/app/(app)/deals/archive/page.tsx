@@ -1,4 +1,5 @@
 import { DealList } from "../deal-list";
+import { DEAL_VIEWS } from "../deal-views";
 
 /**
  * Everything parked — Track (dormant), Dead and Lost — in one list; filter the
@@ -6,5 +7,5 @@ import { DealList } from "../deal-list";
  * duplicate is deleted by an admin, anything else goes to Track, Dead or Lost.
  */
 export default function ArchiveDealsPage() {
-  return <DealList current="inactive" views={[{ key: "inactive", label: "Track, Dead and Lost", href: "/deals/archive" }]} />;
+  return <DealList current="inactive" views={[...DEAL_VIEWS]} />;
 }
