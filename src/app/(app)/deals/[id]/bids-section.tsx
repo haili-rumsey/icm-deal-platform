@@ -1,17 +1,29 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DataGrid, type Column, type Row } from "@/components/data-grid";
-import { Checkbox, Grid, MoneyInput, NumberField, Section, Select, TextArea, TextInput } from "@/components/fields";
+import { Checkbox, Grid, MoneyInput, NumberField, Section, Select, TextArea, TextInput, inputCls } from "@/components/fields";
+import { OverrideField } from "@/components/override-field";
 import { PendingButton } from "@/components/pending-button";
 import { SearchSelect, type Option } from "@/components/search-select";
 import { BID_ROUNDS } from "@/domain/options";
 import { formatMoney, formatPsf, pricePerSf } from "@/domain/stages";
 import type { ListLayout } from "@/server/list-layouts";
 import type { BidRow } from "@/server/bids";
-import { awardBidAction, deleteBidAction, fellOutAction, saveBidAction, unawardBidAction, type BidFormState } from "../bid-actions";
+import { checkCompanyWebsite, checkContactEmail } from "../../duplicate-actions";
+import {
+  awardBidAction,
+  createBidCompanyAction,
+  createBidContactAction,
+  deleteBidAction,
+  fellOutAction,
+  saveBidAction,
+  unawardBidAction,
+  type BidFormState,
+  type QuickCreateState,
+} from "../bid-actions";
 
 const smallBtn = "rounded-sm border border-navy px-3 py-1.5 text-sm font-semibold text-navy hover:bg-hover disabled:opacity-50";
 const quietBtn = "rounded-sm border border-gray px-3 py-1.5 text-sm text-gray-dark hover:bg-hover disabled:opacity-50";
@@ -214,7 +226,19 @@ function BidForm({
     message: null,
   });
   const [companyId, setCompanyId] = useState<string | null>(bid?.companyId ?? null);
-  const companyContacts = contacts.filter((c) => c.companyId === companyId);
+  const [contactId, setContactId] = useState<string | null>(bid?.contactId ?? null);
+  // Companies and contacts created from this form. They're added to the pickers here at once;
+  // the page's own lists catch up on the next refresh (merged by id so nothing shows twice).
+  const [createdCompanies, setCreatedCompanies] = useState<Option[]>([]);
+  const [createdContacts, setCreatedContacts] = useState<{ id: string; name: string; companyId: string }[]>([]);
+  const [newCompanyName, setNewCompanyName] = useState<string | null>(null);
+  const [newContactName, setNewContactName] = useState<string | null>(null);
+  // Bumped to rebuild a picker so it shows the record just created.
+  const [pickKey, setPickKey] = useState(0);
+  const allCompanies = [...companies, ...createdCompanies.filter((c) => !companies.some((o) => o.id === c.id))];
+  const allContacts = [...contacts, ...createdContacts.filter((c) => !contacts.some((o) => o.id === c.id))];
+  const companyContacts = allContacts.filter((c) => c.companyId === companyId);
+  const companyName = allCompanies.find((c) => c.id === companyId)?.name ?? "this company";
   const [confirm, dialog] = useConfirm();
   const [busy, startBusy] = useTransition();
   const [fellOutOpen, setFellOutOpen] = useState(false);
@@ -261,6 +285,36 @@ function BidForm({
 
   return (
     <div className="flex flex-col gap-3">
+    {/* The create panels sit outside the bid form (forms can't nest), so what's typed in the bid stays put. */}
+    {newCompanyName !== null && (
+      <QuickCreateCompany
+        dealId={dealId}
+        name={newCompanyName}
+        onCancel={() => setNewCompanyName(null)}
+        onCreated={(c) => {
+          setCreatedCompanies((l) => [...l, c]);
+          setCompanyId(c.id);
+          setContactId(null);
+          setNewCompanyName(null);
+          setPickKey((k) => k + 1);
+        }}
+      />
+    )}
+    {newContactName !== null && companyId && (
+      <QuickCreateContact
+        dealId={dealId}
+        companyId={companyId}
+        companyName={companyName}
+        name={newContactName}
+        onCancel={() => setNewContactName(null)}
+        onCreated={(c) => {
+          setCreatedContacts((l) => [...l, { ...c, companyId }]);
+          setContactId(c.id);
+          setNewContactName(null);
+          setPickKey((k) => k + 1);
+        }}
+      />
+    )}
     <form action={formAction} className="flex flex-col gap-3 rounded-sm border border-dashed border-gray p-3">
       {dialog}
       <div className="flex items-baseline justify-between gap-3">
@@ -275,20 +329,36 @@ function BidForm({
       </div>
       <Grid>
         <SearchSelect
+          key={`company-${pickKey}`}
           name="companyId"
           label="Bidder (company)"
-          options={companies}
-          defaultId={bid?.companyId}
-          onChange={setCompanyId}
+          options={allCompanies}
+          defaultId={companyId}
+          onChange={(id) => {
+            setCompanyId(id);
+            setContactId(null);
+            setNewContactName(null);
+          }}
           placeholder="Search companies…"
+          createLabel={(q) => `Create “${q}” as a new company`}
+          onCreate={setNewCompanyName}
         />
         <SearchSelect
-          key={companyId ?? "none"}
+          key={`contact-${companyId ?? "none"}-${pickKey}`}
           name="contactId"
           label="Contact"
           options={companyContacts}
-          defaultId={bid && bid.companyId === companyId ? bid.contactId : null}
-          placeholder={!companyId ? "Pick the company first" : companyContacts.length ? "Search this company's contacts…" : "No contacts at this company yet"}
+          defaultId={contactId}
+          onChange={setContactId}
+          placeholder={
+            !companyId
+              ? "Pick the company first"
+              : companyContacts.length
+                ? "Search this company's contacts, or type a new name…"
+                : "No contacts yet — type a name to add one"
+          }
+          createLabel={(q) => `Create “${q}” as a new contact at ${companyName}`}
+          onCreate={companyId ? setNewContactName : undefined}
         />
         <Select label="Round" name="bidRound" options={BID_ROUNDS} defaultValue={bid ? bid.bidRound : defaultRound} />
         <MoneyInput label="Offer" name="bidAmount" defaultValue={bid?.bidAmount} />
@@ -354,6 +424,121 @@ function BidForm({
     </form>
     {bid && fellOutOpen && <FellOutForm dealId={dealId} bid={bid} onCancel={() => setFellOutOpen(false)} onDone={onDone} />}
     </div>
+  );
+}
+
+const createBox = "flex flex-col gap-3 rounded-sm border border-navy/40 bg-gray-light/50 p-3";
+
+/** Calls `onCreated` once when the create action returns the new record. */
+function useCreated(state: QuickCreateState, onCreated: (r: { id: string; name: string }) => void) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (state && "created" in state && !done.current) {
+      done.current = true;
+      onCreated(state.created);
+    }
+  });
+}
+
+/** The bidder isn't in the system: create the company here, then it's picked for this bid. */
+function QuickCreateCompany({
+  dealId,
+  name,
+  onCancel,
+  onCreated,
+}: {
+  dealId: string;
+  name: string;
+  onCancel: () => void;
+  onCreated: (c: { id: string; name: string }) => void;
+}) {
+  const [state, formAction, pending] = useActionState<QuickCreateState, FormData>(createBidCompanyAction.bind(null, dealId), null);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => ref.current?.scrollIntoView({ block: "nearest" }), []);
+  useCreated(state, onCreated);
+  return (
+    <form ref={ref} action={formAction} className={createBox}>
+      <p className="text-sm font-semibold">New company (the bidder)</p>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="text-muted">Name</span>
+        <input name="name" defaultValue={name} required className={inputCls} />
+        <span className="text-xs text-muted">The institutional owner&apos;s real name, never the LP or LLC.</span>
+      </label>
+      <OverrideField
+        label="Website"
+        name="website"
+        overrideName="noWebsite"
+        overrideLabel="No website (flags for cleanup)"
+        placeholder="blackstone.com"
+        duplicateCheck={checkCompanyWebsite.bind(null, null)}
+        duplicateTitle="Already in the system — cancel and search for it above instead"
+      />
+      {state && "message" in state && <p className="text-sm text-danger">{state.message}</p>}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className={smallBtn}>
+          {pending ? "Creating…" : "Create company"}
+        </button>
+        <button type="button" onClick={onCancel} className="text-sm text-muted hover:text-foreground">
+          Cancel
+        </button>
+      </div>
+      <p className="text-xs text-muted">Type, strategy and contacts can be added on the company&apos;s page later. Your bid details below are kept.</p>
+    </form>
+  );
+}
+
+/** The contact isn't in the system: create them at the bidder's company here, then they're picked for this bid. */
+function QuickCreateContact({
+  dealId,
+  companyId,
+  companyName,
+  name,
+  onCancel,
+  onCreated,
+}: {
+  dealId: string;
+  companyId: string;
+  companyName: string;
+  name: string;
+  onCancel: () => void;
+  onCreated: (c: { id: string; name: string }) => void;
+}) {
+  const [state, formAction, pending] = useActionState<QuickCreateState, FormData>(
+    createBidContactAction.bind(null, dealId, companyId),
+    null,
+  );
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => ref.current?.scrollIntoView({ block: "nearest" }), []);
+  useCreated(state, onCreated);
+  // What was typed in the picker: "Jane Smith" fills first and last name; one word is the first name.
+  const [first, ...rest] = name.split(/\s+/);
+  return (
+    <form ref={ref} action={formAction} className={createBox}>
+      <p className="text-sm font-semibold">New contact at {companyName}</p>
+      <Grid>
+        <TextInput label="First name" name="firstName" defaultValue={first} />
+        <TextInput label="Last name" name="lastName" defaultValue={rest.join(" ")} />
+        <TextInput label="Title" name="title" />
+        <OverrideField
+          label="Email"
+          name="email"
+          type="email"
+          overrideName="noEmail"
+          overrideLabel="No email (flags for cleanup)"
+          duplicateCheck={checkContactEmail.bind(null, null)}
+          duplicateTitle="Someone with this email is already in the system — cancel and search for them instead"
+        />
+      </Grid>
+      {state && "message" in state && <p className="text-sm text-danger">{state.message}</p>}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className={smallBtn}>
+          {pending ? "Creating…" : "Create contact"}
+        </button>
+        <button type="button" onClick={onCancel} className="text-sm text-muted hover:text-foreground">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

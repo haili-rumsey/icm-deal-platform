@@ -6,9 +6,48 @@ import { BID_ROUNDS } from "@/domain/options";
 import { bool, dec, int, oneOf, str } from "@/lib/form";
 import { assertCanEdit } from "@/server/deals";
 import { awardBid, createBid, deleteBid, markFellOut, unawardBid, updateBid, type AwardResult, type BidInput } from "@/server/bids";
-import { contactIdForEmail, icmTeamOptions } from "@/server/contacts";
+import { createCompany } from "@/server/companies";
+import { contactIdForEmail, createContact, icmTeamOptions } from "@/server/contacts";
 
 export type BidFormState = { message: string | null; saved?: number };
+
+/** A company or contact created from inside the bid form: an error, or the new record to select. */
+export type QuickCreateState = { message: string } | { created: { id: string; name: string } } | null;
+
+/** Bid form: the bidder isn't in the system yet — create the company (nothing is added to the deal until the bid is saved). */
+export async function createBidCompanyAction(dealId: string, _prev: QuickCreateState, fd: FormData): Promise<QuickCreateState> {
+  const user = await editor(dealId);
+  const name = str(fd, "name");
+  const website = str(fd, "website");
+  const noWebsite = bool(fd, "noWebsite");
+  if (!name) return { message: "Enter the company name." };
+  if (!website && !noWebsite) return { message: "Enter a website, or tick “No website”." };
+  const id = await createCompany({ name, website, noWebsite, types: [], investmentStrategies: [], notes: null }, user.id);
+  revalidatePath("/companies");
+  return { created: { id, name } };
+}
+
+/** Bid form: the contact isn't in the system yet — create them at the chosen company. */
+export async function createBidContactAction(
+  dealId: string,
+  companyId: string,
+  _prev: QuickCreateState,
+  fd: FormData,
+): Promise<QuickCreateState> {
+  const user = await editor(dealId);
+  const firstName = str(fd, "firstName");
+  const lastName = str(fd, "lastName") ?? "";
+  const email = str(fd, "email");
+  const noEmail = bool(fd, "noEmail");
+  if (!firstName) return { message: "Enter at least a first name." };
+  if (!email && !noEmail) return { message: "Enter an email, or tick “No email”." };
+  const id = await createContact(
+    { companyId, firstName, lastName, title: str(fd, "title"), email, noEmail, phone: null, notes: null },
+    user.id,
+  );
+  revalidatePath("/contacts");
+  return { created: { id, name: `${firstName} ${lastName}`.trim() } };
+}
 
 async function editor(dealId: string) {
   const user = await requireUser();
