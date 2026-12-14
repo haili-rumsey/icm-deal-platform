@@ -454,7 +454,11 @@ function QuickCreateCompany({
 }) {
   const [state, formAction, pending] = useActionState<QuickCreateState, FormData>(createBidCompanyAction.bind(null, dealId), null);
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "nearest" }), []);
+  // Braces matter: newer Chrome returns a promise from scrollIntoView, and React would try to
+  // run a returned value as the clean-up when the panel closes — that crashed the page.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   useCreated(state, onCreated);
   return (
     <form ref={ref} action={formAction} className={createBox}>
@@ -508,7 +512,9 @@ function QuickCreateContact({
     null,
   );
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "nearest" }), []);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   useCreated(state, onCreated);
   // What was typed in the picker: "Jane Smith" fills first and last name; one word is the first name.
   const [first, ...rest] = name.split(/\s+/);
