@@ -57,7 +57,8 @@ export function DealDatesFields({
       <TextInput label="Awarded date" name="awardedDate" type="date" defaultValue={d?.awardedDate} hint="Buyer selected (→ Awarded)." />
       <TextInput label="DD expiration" name="ddExpirationDate" type="date" defaultValue={d?.ddExpirationDate} />
       <TextInput label="Close date" name="closeDate" type="date" defaultValue={d?.closeDate} />
-      <TextInput label="Follow-up date" name="followUpDate" type="date" defaultValue={d?.followUpDate} hint="When to revisit a Track deal." />
+      {/* Follow-up date hidden for now (Haili, 2026-12-15); carried along so Save never erases a saved one. */}
+      <input type="hidden" name="followUpDate" value={d?.followUpDate ?? ""} />
       <div className="xl:col-span-2">
         <TextArea label="Lost note" name="lostNote" defaultValue={d?.lostNote} />
       </div>

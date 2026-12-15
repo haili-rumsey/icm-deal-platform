@@ -205,7 +205,8 @@ export async function buildRecap(now = new Date()): Promise<Recap> {
   const parkedLines = moves
     .filter((m) => isParked(m.to))
     .map((m) => {
-      const note = m.to === "Dead" ? m.deadNote : m.to === "Lost" ? m.lostNote : m.followUpDate ? `follow up ${fmtDateOnly(m.followUpDate)}` : null;
+      // Track's follow-up date is hidden for now (Haili, 2026-12-15), so it's left out here too.
+      const note = m.to === "Dead" ? m.deadNote : m.to === "Lost" ? m.lostNote : null;
       return `${m.dealName}: moved to ${m.to} from ${m.from} (${who(m.byName, m.byEmail)}, ${fmtDay(m.at)})${note ? ` — ${clip(note)}` : ""}`;
     });
 

@@ -84,7 +84,6 @@ export default async function PipelineReportPage() {
         { key: "awardedLabel", label: "Awarded date", sortKey: "awardedDate", type: "date", defaultHidden: true },
         { key: "ddLabel", label: "DD expiration", sortKey: "ddExpirationDate", type: "date", defaultHidden: true },
         { key: "closeLabel", label: "Close date", sortKey: "closeDate", type: "date", defaultHidden: true },
-        { key: "followUpLabel", label: "Follow-up date", sortKey: "followUpDate", type: "date", defaultHidden: true },
       ]}
       rows={deals.map((d) => {
         const keyField = PIPELINE_KEY_DATE[d.stage]?.field;
@@ -140,8 +139,6 @@ export default async function PipelineReportPage() {
           ddLabel: day(d.ddExpirationDate),
           closeDate: d.closeDate,
           closeLabel: day(d.closeDate),
-          followUpDate: d.followUpDate,
-          followUpLabel: day(d.followUpDate),
         };
       })}
     />

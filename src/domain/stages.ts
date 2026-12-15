@@ -50,7 +50,9 @@ export const STAGE_DATE: Partial<Record<Stage, { field: DateField; label: string
   Marketing: { field: "launchDate", label: "Launch date" },
   Awarded: { field: "awardedDate", label: "Awarded date" },
   Closed: { field: "closeDate", label: "Close date" },
-  Track: { field: "followUpDate", label: "Follow-up date (optional)", blank: true },
+  // Track used to ask for a follow-up date. Hidden everywhere 2026-12-15 (Haili: not used yet,
+  // confusing); the column and any saved dates are kept. Put this line back to bring it back:
+  // Track: { field: "followUpDate", label: "Follow-up date (optional)", blank: true },
 };
 
 type Prices = {
@@ -144,7 +146,7 @@ export const PIPELINE_KEY_DATE: Partial<Record<Stage, { field: KeyDateField; lab
   Awarded: { field: "ddExpirationDate", label: "DD expiration" },
   "Under Contract": { field: "closeDate", label: "Close date" },
   "Off Market": { field: "closeDate", label: "Close date" },
-  Track: { field: "followUpDate", label: "Follow-up date" },
+  // Track's follow-up date is hidden for now (Haili, 2026-12-15).
 };
 
 /** The fee shows from Engaged on — before the listing is won there's no fee to speak of. */
