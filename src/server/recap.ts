@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { bids, changeLog, companies, contacts, deals, notes, users } from "@/db/schema";
+import { bidEvents, bids, changeLog, companies, contacts, deals, notes, users } from "@/db/schema";
 import { attribution } from "@/domain/notes";
 import { dealValue, formatMoney } from "@/domain/stages";
 
@@ -69,7 +69,7 @@ export async function buildRecap(now = new Date()): Promise<Recap> {
   const author = alias(contacts, "author");
   const enteredBy = alias(users, "entered_by");
 
-  const [moves, created, awardedRows, fellOutRows, bidRows, closedRows, noteRows] = await Promise.all([
+  const [moves, created, eventRows, bidRows, closedRows, noteRows] = await Promise.all([
     // 1 + 6. Stage moves (change log). Parked moves get their own section.
     db
       .select({
@@ -98,24 +98,30 @@ export async function buildRecap(now = new Date()): Promise<Recap> {
       .where(and(eq(changeLog.kind, "created"), eq(changeLog.recordType, "deal"), gte(changeLog.occurredAt, start), isNull(deals.archivedAt)))
       .orderBy(asc(changeLog.occurredAt)),
 
-    // 3a. Awards. A bid has no "awarded on" date of its own, so this uses when the awarded bid was
-    // last saved — an award edited later in the week can show up again.
+    // 3. Awards, drops, re-awards and retrades — from each bid's history, by the date entered
+    // (Haili, 2026-12-16). A drop marked "by mistake" is erased from the history, so it never shows.
     db
-      .select({ dealName: deals.dealName, company: companies.name, amount: bids.bidAmount })
-      .from(bids)
-      .innerJoin(deals, eq(deals.id, bids.dealId))
+      .select({
+        dealName: deals.dealName,
+        company: companies.name,
+        kind: bidEvents.kind,
+        date: bidEvents.eventDate,
+        amount: bidEvents.amount,
+        note: bidEvents.note,
+      })
+      .from(bidEvents)
+      .innerJoin(bids, eq(bids.id, bidEvents.bidId))
+      .innerJoin(deals, eq(deals.id, bidEvents.dealId))
       .innerJoin(companies, eq(companies.id, bids.companyId))
-      .where(and(eq(bids.isAwarded, true), eq(bids.fellOut, false), gte(bids.lastModifiedAt, start), isNull(deals.archivedAt)))
-      .orderBy(asc(bids.lastModifiedAt)),
-
-    // 3b. Fell-outs (by their fell-out date).
-    db
-      .select({ dealName: deals.dealName, company: companies.name, date: bids.fellOutDate, note: bids.fellOutNote })
-      .from(bids)
-      .innerJoin(deals, eq(deals.id, bids.dealId))
-      .innerJoin(companies, eq(companies.id, bids.companyId))
-      .where(and(eq(bids.fellOut, true), gte(bids.fellOutDate, startDate), lte(bids.fellOutDate, endDate), isNull(deals.archivedAt)))
-      .orderBy(asc(bids.fellOutDate)),
+      .where(
+        and(
+          inArray(bidEvents.kind, ["Awarded", "Dropped", "Re-awarded", "Retraded"]),
+          gte(bidEvents.eventDate, startDate),
+          lte(bidEvents.eventDate, endDate),
+          isNull(deals.archivedAt),
+        ),
+      )
+      .orderBy(asc(bidEvents.eventDate), asc(bidEvents.createdAt)),
 
     // 4. Bids received.
     db
@@ -182,12 +188,14 @@ export async function buildRecap(now = new Date()): Promise<Recap> {
 
   const newDeals = created.map((c) => `${c.dealName} — added at ${c.stage} by ${who(c.byName, c.byEmail)}, ${fmtDay(c.at)}`);
 
-  const awardLines = [
-    ...awardedRows.map((a) => `${a.dealName}: awarded to ${a.company}${money(a.amount) ? ` at ${money(a.amount)}` : ""}`),
-    ...fellOutRows.map(
-      (f) => `${f.dealName}: ${f.company}'s awarded bid FELL OUT (${fmtDateOnly(f.date)})${f.note ? ` — ${clip(f.note)}` : ""}`,
-    ),
-  ];
+  const awardLines = eventRows.map((e) => {
+    const price = money(e.amount);
+    const note = e.note ? ` — ${clip(e.note)}` : "";
+    if (e.kind === "Awarded") return `${e.dealName}: awarded to ${e.company}${price ? ` at ${price}` : ""}`;
+    if (e.kind === "Dropped") return `${e.dealName}: ${e.company}'s awarded bid DROPPED (${fmtDateOnly(e.date)})${note}`;
+    if (e.kind === "Re-awarded") return `${e.dealName}: RE-AWARDED to ${e.company} after dropping (${fmtDateOnly(e.date)})${note}`;
+    return `${e.dealName}: ${e.company} RETRADED${price ? ` to ${price}` : ""} (${fmtDateOnly(e.date)})${note}`;
+  });
 
   const bidLines = bidRows.map((b) => {
     const bits = [b.round, b.verbal ? "verbal" : null].filter(Boolean).join(", ");
@@ -222,7 +230,7 @@ export async function buildRecap(now = new Date()): Promise<Recap> {
     sections: [
       { title: "Stage moves", lines: stageMoves },
       { title: "New deals", lines: newDeals },
-      { title: "Awards and fell-outs", lines: awardLines },
+      { title: "Awards, drops and retrades", lines: awardLines },
       { title: "Bids received", lines: bidLines },
       { title: "Closed deals", lines: closedLines },
       { title: "Dead and dormant", lines: parkedLines },

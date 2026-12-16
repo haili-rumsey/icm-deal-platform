@@ -18,7 +18,9 @@ import {
   createBidCompanyAction,
   createBidContactAction,
   deleteBidAction,
-  fellOutAction,
+  droppedAction,
+  reAwardAction,
+  retradeAction,
   saveBidAction,
   unawardBidAction,
   type BidFormState,
@@ -39,7 +41,7 @@ const days = (n: number | null) => (n === null ? null : `${n} days`);
 // Row colours, explained in the key above the matrix (Haili, 2026-11-10). Awarded wins over verbal.
 const AWARDED_ROW = "bg-blue/20";
 const VERBAL_ROW = "bg-gray-light";
-// An awarded bid that fell out (2.2): kept in the matrix, struck through.
+// An awarded bid that dropped (2.2; was "fell out"): kept in the matrix, struck through.
 const FELL_OUT_ROW = "text-muted line-through";
 
 const COLUMNS: Column[] = [
@@ -47,6 +49,10 @@ const COLUMNS: Column[] = [
   { key: "contact", label: "Contact" },
   { key: "round", label: "Round", sortKey: "roundOrder", type: "number" },
   { key: "amountLabel", label: "Offer", sortKey: "amount", type: "money" },
+  // Retrades (Haili, 2026-12-16): the awarded-at price is crossed out once the buyer retrades.
+  { key: "awardedAtLabel", label: "Awarded at", sortKey: "awardedAt", type: "money", strikeKey: "retraded" },
+  { key: "retradedLabel", label: "Retraded to", sortKey: "retradedTo", type: "money" },
+  { key: "status", label: "Status" },
   { key: "psfLabel", label: "Price / SF", sortKey: "psf", type: "money" },
   { key: "offerType", label: "Verbal / LOI" },
   { key: "toured", label: "Toured" },
@@ -57,8 +63,8 @@ const COLUMNS: Column[] = [
   { key: "bidDateLabel", label: "Bid date", sortKey: "bidDate", type: "date" },
   { key: "notes", label: "Comments" },
   { key: "debtNotes", label: "Debt notes", defaultHidden: true },
-  { key: "fellOutLabel", label: "Fell out", sortKey: "fellOutDate", type: "date", defaultHidden: true },
-  { key: "fellOutNote", label: "Fell-out note", defaultHidden: true },
+  { key: "fellOutLabel", label: "Dropped", sortKey: "fellOutDate", type: "date", defaultHidden: true },
+  { key: "fellOutNote", label: "Drop note", defaultHidden: true },
 ];
 
 /**
@@ -98,7 +104,23 @@ export function BidsSection({
   const rows: Row[] = bids.map((b) => {
     const amount = num(b.bidAmount);
     const psf = pricePerSf(amount, totalSf);
+    // Awards made before retrades were tracked have no saved "awarded at" — show the offer.
+    const awardedAt = b.isAwarded ? num(b.awardedAmount ?? b.bidAmount) : null;
+    const retradedTo = b.isAwarded ? num(b.retradedAmount) : null;
+    const status = b.fellOut
+      ? `Dropped ${day(b.fellOutDate) ?? ""}`.trim()
+      : b.isAwarded
+        ? ["Awarded", b.reawarded ? "re-awarded" : null, retradedTo !== null ? "retraded" : null].filter(Boolean).join(" · ")
+        : b.isVerbal
+          ? "Verbal"
+          : "LOI";
     return {
+      awardedAt,
+      awardedAtLabel: formatMoney(awardedAt),
+      retradedTo,
+      retradedLabel: formatMoney(retradedTo),
+      retraded: retradedTo !== null,
+      status,
       id: b.id,
       bidder: b.companyName,
       contact: b.contactName,
@@ -169,7 +191,12 @@ export function BidsSection({
               </span>
               {bids.some((b) => b.fellOut) && (
                 <span className="flex items-center gap-2">
-                  <span className={`text-sm ${FELL_OUT_ROW}`}>Struck through</span> = awarded, then fell out
+                  <span className={`text-sm ${FELL_OUT_ROW}`}>Struck through</span> = awarded, then dropped
+                </span>
+              )}
+              {bids.some((b) => b.isAwarded && b.retradedAmount !== null) && (
+                <span className="flex items-center gap-2">
+                  <span className="text-muted line-through">Awarded at</span> = the buyer retraded
                 </span>
               )}
             </div>
@@ -241,7 +268,8 @@ function BidForm({
   const companyName = allCompanies.find((c) => c.id === companyId)?.name ?? "this company";
   const [confirm, dialog] = useConfirm();
   const [busy, startBusy] = useTransition();
-  const [fellOutOpen, setFellOutOpen] = useState(false);
+  // Which follow-up form is open under the bid: mark dropped, record a retrade, or re-award.
+  const [panel, setPanel] = useState<"drop" | "retrade" | "reaward" | null>(null);
   const router = useRouter();
   // After a save the form closes (or, for a new bid, starts empty for the next one).
   useEffect(() => {
@@ -281,7 +309,7 @@ function BidForm({
     });
   }
 
-  const status = bid?.fellOut ? " (awarded, fell out)" : bid?.isAwarded ? " (awarded)" : "";
+  const status = bid?.fellOut ? " (awarded, dropped)" : bid?.isAwarded ? " (awarded)" : "";
 
   return (
     <div className="flex flex-col gap-3">
@@ -385,8 +413,18 @@ function BidForm({
           </button>
         )}
         {bid?.isAwarded && !bid.fellOut && (
-          <button type="button" disabled={busy} onClick={() => setFellOutOpen(true)} className={quietBtn}>
-            Mark fell out
+          <button type="button" disabled={busy} onClick={() => setPanel("retrade")} className={smallBtn}>
+            Record retrade
+          </button>
+        )}
+        {bid?.isAwarded && !bid.fellOut && (
+          <button type="button" disabled={busy} onClick={() => setPanel("drop")} className={quietBtn}>
+            Mark dropped
+          </button>
+        )}
+        {bid?.fellOut && (
+          <button type="button" disabled={busy} onClick={() => setPanel("reaward")} className={smallBtn}>
+            Re-award
           </button>
         )}
         {bid?.isAwarded && !bid.fellOut && (
@@ -418,11 +456,35 @@ function BidForm({
       )}
       {bid?.fellOut && (
         <p className="text-sm">
-          <span className="font-semibold">Fell out {day(bid.fellOutDate)}:</span> {bid.fellOutNote}
+          <span className="font-semibold">Dropped {day(bid.fellOutDate)}:</span> {bid.fellOutNote}
         </p>
       )}
+      {bid && bid.history.length > 0 && <BidHistory history={bid.history} />}
     </form>
-    {bid && fellOutOpen && <FellOutForm dealId={dealId} bid={bid} onCancel={() => setFellOutOpen(false)} onDone={onDone} />}
+    {bid && panel === "drop" && <DroppedForm dealId={dealId} bid={bid} onCancel={() => setPanel(null)} onDone={onDone} />}
+    {bid && panel === "retrade" && <RetradeForm dealId={dealId} bid={bid} onCancel={() => setPanel(null)} onDone={onDone} />}
+    {bid && panel === "reaward" && <ReAwardForm dealId={dealId} bid={bid} onCancel={() => setPanel(null)} onDone={onDone} />}
+    </div>
+  );
+}
+
+/** The bid's award history (Haili, 2026-12-16): awarded, dropped, re-awarded, retraded. */
+function BidHistory({ history }: { history: BidRow["history"] }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs font-semibold text-muted">Bid history</p>
+      <table className="w-full text-sm">
+        <tbody>
+          {history.map((e) => (
+            <tr key={e.id} className="border-t border-border">
+              <td className="w-24 py-1.5 pr-3 text-muted">{day(e.eventDate)}</td>
+              <td className="w-32 py-1.5 pr-3">{e.kind}</td>
+              <td className="w-36 py-1.5 pr-3 tabular-nums">{formatMoney(num(e.amount))}</td>
+              <td className="py-1.5">{e.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -548,35 +610,111 @@ function QuickCreateContact({
   );
 }
 
-/**
- * Marking the awarded bid fell out (2.2). The note is required. The bid stays in the matrix,
- * its company comes off the buyer side, the deal goes back to Marketing, and the note is logged
- * on the bidder's company, tagged to this deal.
- */
-function FellOutForm({ dealId, bid, onCancel, onDone }: { dealId: string; bid: BidRow; onCancel: () => void; onDone: () => void }) {
-  const [state, formAction] = useActionState<BidFormState, FormData>(fellOutAction.bind(null, dealId, bid.id), { message: null });
+const todayCentral = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Chicago" });
+
+/** Closes the form once its action reports a save. */
+function useClosesOnSave(state: BidFormState, onDone: () => void) {
   useEffect(() => {
     if (state.saved) onDone();
   }, [state.saved, onDone]);
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Chicago" });
+}
+
+function FormButtons({ label, onCancel }: { label: string; onCancel: () => void }) {
+  return (
+    <div className="flex items-center gap-3">
+      <PendingButton className={smallBtn} pendingLabel="Saving…">
+        {label}
+      </PendingButton>
+      <button type="button" onClick={onCancel} className="text-sm text-muted hover:text-foreground">
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Marking the awarded bid dropped (2.2; was "fell out"). The note is required. The bid stays in
+ * the matrix, its company comes off the buyer side, the deal goes back to Marketing, and the
+ * note is logged on the bidder's company, tagged to this deal.
+ */
+function DroppedForm({ dealId, bid, onCancel, onDone }: { dealId: string; bid: BidRow; onCancel: () => void; onDone: () => void }) {
+  const [state, formAction] = useActionState<BidFormState, FormData>(droppedAction.bind(null, dealId, bid.id), { message: null });
+  useClosesOnSave(state, onDone);
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-sm border border-danger/40 bg-[#fbeaea]/40 p-3">
-      <p className="text-sm font-semibold">{bid.companyName}&apos;s awarded bid fell out</p>
+      <p className="text-sm font-semibold">{bid.companyName}&apos;s awarded bid dropped</p>
       <p className="text-xs text-muted">
         The bid stays in the matrix, struck through. {bid.companyName} comes off the buyer side, the deal goes back to Marketing, and
-        this note is logged on {bid.companyName}&apos;s notes, tagged to this deal.
+        this note is logged on {bid.companyName}&apos;s notes, tagged to this deal. If it was a mistake, use Re-award to undo it.
       </p>
-      <TextInput label="Date it fell out" name="fellOutDate" type="date" defaultValue={today} />
+      <TextInput label="Date it dropped" name="fellOutDate" type="date" defaultValue={todayCentral()} />
       <TextArea label="What happened (required)" name="fellOutNote" />
       {state.message && <p className="text-sm text-danger">{state.message}</p>}
-      <div className="flex items-center gap-3">
-        <PendingButton className={smallBtn} pendingLabel="Saving…">
-          Mark fell out
-        </PendingButton>
-        <button type="button" onClick={onCancel} className="text-sm text-muted hover:text-foreground">
-          Cancel
-        </button>
-      </div>
+      <FormButtons label="Mark dropped" onCancel={onCancel} />
+    </form>
+  );
+}
+
+/** A retrade on the awarded bid. The deal's sale price changes to the new price (Haili, 2026-12-16). */
+function RetradeForm({ dealId, bid, onCancel, onDone }: { dealId: string; bid: BidRow; onCancel: () => void; onDone: () => void }) {
+  const [state, formAction] = useActionState<BidFormState, FormData>(retradeAction.bind(null, dealId, bid.id), { message: null });
+  useClosesOnSave(state, onDone);
+  const current = num(bid.retradedAmount ?? bid.awardedAmount ?? bid.bidAmount);
+  return (
+    <form action={formAction} className="flex flex-col gap-3 rounded-sm border border-navy/40 bg-gray-light/50 p-3">
+      <p className="text-sm font-semibold">Record a retrade — {bid.companyName}</p>
+      <p className="text-xs text-muted">
+        Current price: <span className="font-semibold text-foreground">{formatMoney(current) ?? "not set"}</span>. The deal&apos;s sale
+        price changes to the new price; the price it was awarded at stays on the bid, crossed out.
+      </p>
+      <MoneyInput label="New price" name="retradePrice" />
+      <TextInput label="Date" name="retradeDate" type="date" defaultValue={todayCentral()} />
+      <TextArea label="What changed" name="retradeNote" />
+      {state.message && <p className="text-sm text-danger">{state.message}</p>}
+      <FormButtons label="Record retrade" onCancel={onCancel} />
+    </form>
+  );
+}
+
+/**
+ * Re-awarding a dropped bid (Haili, 2026-12-16): asks whether the drop was a mistake (undone
+ * completely, never counted) or the buyer came back (the drop stays on record; note required).
+ */
+function ReAwardForm({ dealId, bid, onCancel, onDone }: { dealId: string; bid: BidRow; onCancel: () => void; onDone: () => void }) {
+  const [state, formAction] = useActionState<BidFormState, FormData>(reAwardAction.bind(null, dealId, bid.id), { message: null });
+  useClosesOnSave(state, onDone);
+  const [reason, setReason] = useState<"mistake" | "comeback" | null>(null);
+  const option = (value: "mistake" | "comeback", title: string, detail: string) => (
+    <label
+      className={`flex cursor-pointer gap-3 rounded-sm border p-3 text-sm ${reason === value ? "border-blue bg-white" : "border-gray bg-white/60"}`}
+    >
+      <input type="radio" name="reason" value={value} checked={reason === value} onChange={() => setReason(value)} className="mt-1 accent-navy" />
+      <span>
+        <span className="font-semibold">{title}</span>
+        <span className="block text-xs text-muted">{detail}</span>
+      </span>
+    </label>
+  );
+  return (
+    <form action={formAction} className="flex flex-col gap-3 rounded-sm border border-navy/40 bg-gray-light/50 p-3">
+      <p className="text-sm font-semibold">Re-award {bid.companyName}?</p>
+      <p className="text-xs text-muted">
+        Dropped {day(bid.fellOutDate)}: &ldquo;{bid.fellOutNote}&rdquo;. Why are you re-awarding it?
+      </p>
+      {option(
+        "mistake",
+        "It was marked dropped by mistake",
+        "Undo it completely — the buyer goes back, the deal returns to its earlier stage, the drop note is removed and it's never counted as a drop.",
+      )}
+      {option("comeback", "It was dropped, then came back", "Keep the drop on record and log the comeback — counted for reporting.")}
+      {reason === "comeback" && (
+        <>
+          <TextInput label="Date re-awarded" name="reAwardDate" type="date" defaultValue={todayCentral()} />
+          <TextArea label="Why it came back (required)" name="reAwardNote" />
+        </>
+      )}
+      {state.message && <p className="text-sm text-danger">{state.message}</p>}
+      <FormButtons label="Re-award" onCancel={onCancel} />
     </form>
   );
 }

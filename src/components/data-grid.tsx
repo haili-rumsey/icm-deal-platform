@@ -40,6 +40,8 @@ export type Column = {
   total?: boolean;
   /** Hover text for the cell, from row[titleKey] (e.g. a full name behind "Haili R."). */
   titleKey?: string;
+  /** Cross the cell out when row[strikeKey] is true (e.g. an awarded price that was retraded). */
+  strikeKey?: string;
 };
 
 export type View = { label: string; href: string; active: boolean };
@@ -285,7 +287,10 @@ export function DataGrid({
               title={title ?? (widths[c.key] && text ? text : undefined)}
               className={`whitespace-nowrap px-4 py-2.5 first:pl-5 ${c.kind === "number" || c.total ? "text-right tabular-nums" : ""}`}
             >
-              <div style={widthStyle(c.key)} className="overflow-hidden text-ellipsis">
+              <div
+                style={widthStyle(c.key)}
+                className={`overflow-hidden text-ellipsis ${c.strikeKey && r[c.strikeKey] === true ? "text-muted line-through" : ""}`}
+              >
                 {c.kind === "link" && c.hrefKey ? (
                   <Link href={String(r[c.hrefKey])} className="font-bold text-link hover:underline">
                     {text || "(untitled)"}

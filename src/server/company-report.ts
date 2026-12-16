@@ -33,7 +33,7 @@ export type ActivityRow = {
   date: string | null;
   /** The bid amount for a bid; the deal's value for a party. */
   amount: number | null;
-  /** For bids: Awarded / Fell out / Verbal; for parties: Closed / Active / Track / Dead / Lost. */
+  /** For bids: Awarded / Dropped / Verbal; for parties: Closed / Active / Track / Dead / Lost. */
   status: string;
   contact: string | null;
   cities: string | null;
@@ -156,7 +156,7 @@ export async function listCompanyActivity(companyId?: string): Promise<ActivityR
       isIos: d.isIos,
       date: b.date,
       amount: num(b.amount),
-      status: b.fellOut ? "Fell out" : b.isAwarded ? "Awarded" : b.isVerbal ? "Verbal" : "LOI",
+      status: b.fellOut ? "Dropped" : b.isAwarded ? "Awarded" : b.isVerbal ? "Verbal" : "LOI",
       contact,
       cities: d.cities,
       submarkets: d.submarkets,
@@ -177,7 +177,7 @@ export type CompanySummary = {
   /** Distinct deals the company bid on. */
   dealsBidOn: number;
   bids: number;
-  /** Distinct deals where the company holds the awarded bid (fell-outs don't count). */
+  /** Distinct deals where the company holds the awarded bid (dropped ones don't count). */
   awarded: number;
   /** Awarded ÷ deals bid on that have been awarded to anyone (still-open deals left out). Null when none decided. */
   winRate: number | null;

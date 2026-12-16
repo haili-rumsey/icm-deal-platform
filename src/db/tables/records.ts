@@ -342,6 +342,10 @@ export const bids = pgTable(
     fellOut: boolean("fell_out").notNull().default(false),
     fellOutDate: date("fell_out_date"),
     fellOutNote: text("fell_out_note"),
+    // The price the deal was awarded at (the offer when it was awarded) and the latest retraded
+    // price (Haili, 2026-12-16). Each award, drop, re-award and retrade is also kept in bid_events.
+    awardedAmount: money("awarded_amount"),
+    retradedAmount: money("retraded_amount"),
     ddPeriodDays: integer("dd_period_days"),
     closingPeriodDays: integer("closing_period_days"),
     initialEm: money("initial_em"),
@@ -356,6 +360,36 @@ export const bids = pgTable(
     index("bids_company_idx").on(t.companyId),
     uniqueIndex("bids_one_awarded_idx").on(t.dealId).where(sql`${t.isAwarded} and not ${t.fellOut}`),
   ],
+);
+
+/**
+ * A bid's history (Haili, 2026-12-16): Awarded, Dropped, Re-awarded, Retraded, Award removed —
+ * each with its date, price (award/retrade) and note, for reporting. A drop also keeps the
+ * deal's stage at the time, so a re-award can put the deal back. A drop marked "by mistake" is
+ * deleted outright, so it's never counted.
+ */
+export const BID_EVENT_KINDS = ["Awarded", "Dropped", "Re-awarded", "Retraded", "Award removed"] as const;
+export type BidEventKind = (typeof BID_EVENT_KINDS)[number];
+
+export const bidEvents = pgTable(
+  "bid_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bidId: uuid("bid_id")
+      .notNull()
+      .references(() => bids.id, { onDelete: "cascade" }),
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deals.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<BidEventKind>().notNull(),
+    eventDate: date("event_date").notNull(),
+    amount: money("amount"),
+    note: text("note"),
+    stageBefore: text("stage_before"),
+    createdAt: stamp("created_at").notNull().defaultNow(),
+    createdById: text("created_by_id").references(() => users.id),
+  },
+  (t) => [index("bid_events_bid_idx").on(t.bidId), index("bid_events_deal_idx").on(t.dealId)],
 );
 
 /**
